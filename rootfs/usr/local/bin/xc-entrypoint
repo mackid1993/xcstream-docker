@@ -1,0 +1,55 @@
+#!/bin/bash
+# Container start: install/update XCstream, then serve its terminal on WEB_PORT.
+set -u
+DATA=/data
+export XC_INSTALL=$DATA/XCstream
+export XC_CONFIG=$XC_INSTALL/XCstream.json
+export XC_RUN=/run/xc
+export HOME=$DATA/home
+export TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8
+WEB_PORT=${WEB_PORT:-7681}
+PUID=${PUID:-0}
+PGID=${PGID:-0}
+
+mkdir -p "$XC_INSTALL" "$HOME" "$XC_RUN"
+if [ "$PUID" != 0 ]; then
+  chown "$PUID:$PGID" "$DATA" "$XC_INSTALL" "$HOME"
+  chown -R "$PUID:$PGID" "$XC_RUN"
+  as() { setpriv --reuid="$PUID" --regid="$PGID" --clear-groups -- "$@"; }
+else
+  as() { "$@"; }
+fi
+
+XC_BIN=$(as /usr/local/bin/xc-update) || { echo "[xcstream] XCstream could not be installed; retrying in 60 s"; sleep 60; exit 1; }
+export XC_BIN
+echo "[xcstream] program: $XC_BIN"
+echo "[xcstream] data:    $DATA (XCstream.json and XCstream.log are in $XC_INSTALL)"
+
+echo live > "$XC_RUN/want"
+[ "$PUID" != 0 ] && chown "$PUID:$PGID" "$XC_RUN/want"
+# The web server runs XCstream (through xc-run) in its own terminal.
+WEB_PORT=$WEB_PORT as python3 -I /opt/xcweb/server.py &
+WEB_PID=$!
+
+# XCstream writes its own log beside the program; mirror it to `docker logs`.
+LOGF=$XC_INSTALL/XCstream.log
+if [ -f "$XC_CONFIG" ]; then
+  L=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("log_file") or "")' "$XC_CONFIG" 2>/dev/null)
+  [ -n "$L" ] && LOGF=$L
+fi
+tail -n 0 -F "$LOGF" 2>/dev/null &
+
+stop() {
+  echo "[xcstream] stopping XCstream"
+  echo stop > "$XC_RUN/want"
+  pkill -INT -f "^$XC_BIN" 2>/dev/null
+  for _ in $(seq 1 50); do pgrep -f "^$XC_BIN" >/dev/null || break; sleep 0.5; done
+  pkill -KILL -f "^$XC_BIN" 2>/dev/null
+  kill "$WEB_PID" 2>/dev/null
+  exit 0
+}
+trap stop TERM INT
+
+while kill -0 "$WEB_PID" 2>/dev/null; do sleep 2 & wait $!; done
+echo "[xcstream] web terminal stopped"
+exit 1

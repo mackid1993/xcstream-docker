@@ -1,0 +1,60 @@
+#!/bin/bash
+# Runs XCstream's own screens in the web terminal. The page's title bar writes
+# the wanted screen to $RUN/want and stops the current one; this loop starts it.
+CFG=${XC_CONFIG:-/data/XCstream/XCstream.json}
+RUN=${XC_RUN:-/run/xc}
+BIN=${XC_BIN:-xcstream}
+mkdir -p "$RUN"
+cd "$(dirname "$CFG")" || exit 1
+want() { cat "$RUN/want" 2>/dev/null || echo live; }
+setwant() { echo "$1" > "$RUN/want.tmp" && mv "$RUN/want.tmp" "$RUN/want"; }
+# Ctrl+C is for XCstream; this loop must survive it (a handler, not an ignore,
+# so XCstream still receives SIGINT normally).
+trap ':' INT
+
+while true; do
+  w=$(want)
+  [ "$w" = stop ] && exit 0
+  stty sane 2>/dev/null
+  clear
+  case "$w" in
+    setup)
+      setwant live
+      if [ -f "$CFG" ]; then
+        "$BIN" --setup --config "$CFG"
+      else
+        setwant initial
+      fi
+      ;;
+    initial)
+      setwant live
+      bak=""
+      if [ -f "$CFG" ]; then
+        bak="$CFG.bak-$(date +%Y%m%d-%H%M%S)"
+        mv "$CFG" "$bak"
+      fi
+      # XCstream's own Initial Setup; after saving it waits for Enter and launches.
+      "$BIN" --config "$CFG"
+      if [ ! -f "$CFG" ] && [ -n "$bak" ]; then
+        mv "$bak" "$CFG"
+        printf '\n  Initial Setup was not finished; the previous settings are back.\n'
+        sleep 2
+      fi
+      ;;
+    *)
+      # With no config, XCstream starts its own Initial Setup here.
+      [ -f "$CFG" ] && stty -echo 2>/dev/null
+      "$BIN" --config "$CFG"
+      rc=$?
+      stty sane 2>/dev/null
+      [ "$(want)" = stop ] && exit 0
+      if [ "$(want)" = live ]; then
+        printf '\n  XCstream stopped (exit %s). Starting it again in 5 seconds...\n' "$rc"
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+          sleep 0.5
+          [ "$(want)" = live ] || break
+        done
+      fi
+      ;;
+  esac
+done

@@ -1,0 +1,20 @@
+xcstream-docker
+
+The files in this repository are under the 0BSD license (LICENSE).
+
+Not included in this repository or in the image:
+
+- XCstream, Copyright (c) 2026 Eyal Benedek, all rights reserved.
+  Proprietary; downloaded at container start from
+  https://github.com/Xboxilla/XCstream/releases under its own license
+  (LICENSE-XCSTREAM.md in each release).
+
+Downloaded into the image when it is built:
+
+- xterm.js 5.5.0 and @xterm/addon-fit 0.10.0, MIT License,
+  Copyright (c) 2017-2019, The xterm.js authors; Copyright (c) 2014-2016,
+  SourceLair Private Company; Copyright (c) 2012-2013, Christopher Jeffrey.
+  https://github.com/xtermjs/xterm.js (pinned by SHA-256 in the Dockerfile).
+
+The image is built on Ubuntu 24.04 and its packages (python3, tzdata,
+fonts-dejavu-core and others), each under its own license.

@@ -1,0 +1,31 @@
+FROM ubuntu:24.04
+
+# XCstream itself is not in this image: the container downloads the newest
+# release from https://github.com/Xboxilla/XCstream at every start.
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl python3 tzdata fonts-dejavu-core fontconfig procps util-linux \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /private/tmp && chmod 1777 /private/tmp
+
+# Browser terminal (xterm.js, MIT), pinned and checked.
+RUN mkdir -p /opt/xcweb/static && cd /opt/xcweb/static \
+ && curl -fsSLo xterm.js     https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js \
+ && curl -fsSLo xterm.css    https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css \
+ && curl -fsSLo addon-fit.js https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js \
+ && printf '%s\n' \
+      '1f991ac3b4b283ebf96e60ae23a00a52765dd3a2e46fa6fdda9f1aab032f7495  xterm.js' \
+      'ba8e6985669488981ccf40c0cefe3aba80722cb6c92de7ad628b0bd717faf2b6  xterm.css' \
+      'bdaefa370b1bfc42ee88d46fe6072400902a4d4b2d45cd93438dda9b23c97089  addon-fit.js' \
+    | sha256sum -c -
+
+COPY rootfs/ /
+RUN chmod 755 /usr/local/bin/xc-entrypoint /usr/local/bin/xc-run /usr/local/bin/xc-update
+
+VOLUME /data
+EXPOSE 7681 5004 5005
+STOPSIGNAL SIGTERM
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s \
+  CMD curl -fs http://127.0.0.1:${WEB_PORT:-7681}/api/state >/dev/null || exit 1
+ENTRYPOINT ["/usr/local/bin/xc-entrypoint"]

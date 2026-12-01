@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Install or update XCstream in $XC_INSTALL from the newest GitHub release.
+
+Same build already installed -> nothing changes. New build -> download, check
+it against the release's SHA256SUMS, make sure the new program starts, then
+replace the program files. XCstream.json, its log and anything else you keep
+in the folder are never touched. If GitHub can't be reached, the installed
+copy is used. Prints the path of the program to run on the last line."""
+import hashlib, json, os, platform, shutil, subprocess, sys, tempfile, urllib.request, zipfile
+
+REPO = os.environ.get("XCSTREAM_REPO", "Xboxilla/XCstream")
+DEST = os.environ.get("XC_INSTALL", "/data/XCstream")
+MARK = os.path.join(DEST, ".xcstream-install.json")
+ARCH = {"x86_64": "linux-amd64", "amd64": "linux-amd64", "aarch64": "linux-arm64", "arm64": "linux-arm64"}.get(platform.machine())
+UA = {"User-Agent": "xcstream-docker", "Accept": "application/vnd.github+json"}
+
+
+def log(msg):
+    print(f"[xc-update] {msg}", file=sys.stderr, flush=True)
+
+
+def get(url, timeout=30):
+    return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout)
+
+
+def installed():
+    try:
+        m = json.load(open(MARK))
+        if os.access(os.path.join(DEST, m["binary"]), os.X_OK):
+            return m
+    except (OSError, ValueError, KeyError):
+        pass
+    return None
+
+
+def newest():
+    for rel in json.load(get(f"https://api.github.com/repos/{REPO}/releases?per_page=20")):
+        if rel.get("draft"):
+            continue
+        assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
+        zips = [n for n in assets if n.endswith(f"-{ARCH}.zip")]
+        if zips and "SHA256SUMS" in assets:
+            return rel["tag_name"], zips[0], assets[zips[0]], assets["SHA256SUMS"]
+    raise RuntimeError(f"no release with a {ARCH} package and SHA256SUMS")
+
+
+def install(tag, name, url, sums_url):
+    sums = {}
+    for line in get(sums_url).read().decode().splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            sums[parts[1].lstrip("*")] = parts[0].lower()
+    want = sums.get(name)
+    if not want:
+        raise RuntimeError(f"{name} is not listed in SHA256SUMS")
+    old = installed()
+    if old and old.get("tag") == tag and old.get("sha256") == want:
+        log(f"XCstream {tag} is up to date")
+        return old
+    log(f"downloading {name} ({tag})")
+    os.makedirs(DEST, exist_ok=True)
+    work = tempfile.mkdtemp(prefix=".xc-update-", dir=os.path.dirname(DEST.rstrip("/")) or "/")
+    try:
+        zpath = os.path.join(work, name)
+        h = hashlib.sha256()
+        with get(url, timeout=300) as r, open(zpath, "wb") as f:
+            while chunk := r.read(1 << 20):
+                h.update(chunk)
+                f.write(chunk)
+        if h.hexdigest() != want:
+            raise RuntimeError(f"checksum mismatch for {name}")
+        log("checksum verified")
+        ex = os.path.join(work, "x")
+        with zipfile.ZipFile(zpath) as z:
+            for info in z.infolist():
+                path = z.extract(info, ex)
+                mode = info.external_attr >> 16
+                if mode and not info.is_dir():
+                    os.chmod(path, mode & 0o777)
+        tops = os.listdir(ex)
+        root = os.path.join(ex, tops[0]) if len(tops) == 1 and os.path.isdir(os.path.join(ex, tops[0])) else ex
+        binary = os.path.basename(root) if os.path.isfile(os.path.join(root, os.path.basename(root))) else None
+        if not binary:
+            cands = [n for n in os.listdir(root) if n.startswith("XCstream-") and os.path.isfile(os.path.join(root, n))]
+            binary = cands[0] if cands else None
+        if not binary:
+            raise RuntimeError("no XCstream program in the package")
+        for n in (binary, "bin/ffmpeg", "bin/ffprobe"):
+            p = os.path.join(root, n)
+            if os.path.exists(p):
+                os.chmod(p, os.stat(p).st_mode | 0o755)
+        test = subprocess.run([os.path.join(root, binary), "--help"], capture_output=True, timeout=60)
+        if test.returncode != 0:
+            raise RuntimeError(f"new XCstream did not start (exit {test.returncode})")
+        # Swap: remove only the files the previous package installed, then move the new ones in.
+        if old:
+            for rel in sorted(old.get("files", []), key=len, reverse=True):
+                p = os.path.join(DEST, rel)
+                if os.path.isdir(p) and not os.path.islink(p):
+                    shutil.rmtree(p, ignore_errors=True)
+                elif os.path.lexists(p):
+                    os.remove(p)
+        files = []
+        for n in os.listdir(root):
+            target = os.path.join(DEST, n)
+            if n in ("XCstream.json", "XCstream.log") or n.startswith("XCstream.json."):
+                continue
+            if os.path.isdir(target) and not os.path.islink(target):
+                shutil.rmtree(target)
+            elif os.path.lexists(target):
+                os.remove(target)
+            shutil.move(os.path.join(root, n), target)
+            files.append(n)
+        mark = {"tag": tag, "zip": name, "sha256": want, "binary": binary, "files": files}
+        with open(MARK + ".tmp", "w") as f:
+            json.dump(mark, f, indent=2)
+        os.replace(MARK + ".tmp", MARK)
+        log(f"installed XCstream {tag}" + (f" (was {old['tag']})" if old else ""))
+        return mark
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def main():
+    if not ARCH:
+        log(f"unsupported CPU architecture: {platform.machine()}")
+        return 1
+    try:
+        m = install(*newest())
+    except Exception as e:  # network down, GitHub rate limit, bad package
+        m = installed()
+        if not m:
+            log(f"cannot install XCstream: {e}")
+            return 1
+        log(f"update check failed ({e}); using installed {m['tag']}")
+    print(os.path.join(DEST, m["binary"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XCstream</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/xterm.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #1e1e1e; color: #d4d4d4;
+    font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 6px; padding: 0 12px; height: 44px;
+    background: #252526; border-bottom: 1px solid #3c3c3c; flex: none; }
+  header .name { font-weight: 600; color: #4ec9d0; margin-right: 14px; letter-spacing: .3px; }
+  header button { background: none; border: 1px solid transparent; color: #c8c8c8; padding: 6px 12px;
+    border-radius: 6px; cursor: pointer; font: inherit; }
+  header button:hover { background: #2f2f30; }
+  header button.on { background: #0e3a40; border-color: #1f6b73; color: #fff; }
+  header .hint { margin-left: auto; color: #8a8a8a; font-size: 12.5px; }
+  header a { color: #8ab4f8; font-size: 12.5px; margin-left: 14px; text-decoration: none; }
+  #wrap { flex: 1; position: relative; padding: 8px 10px; min-height: 0; }
+  #term { width: 100%; height: 100%; }
+  #acct { display: none; align-items: center; gap: 2px; margin-left: 10px; padding-left: 10px; border-left: 1px solid #3c3c3c; }
+  #acct .who { color: #8a8a8a; font-size: 12.5px; margin-right: 4px; }
+  #acct button { font-size: 12.5px; padding: 5px 9px; }
+  dialog { background: #252526; color: #e6e6e6; border: 1px solid #3c3c3c; border-radius: 12px; padding: 22px 22px 18px;
+    width: 340px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog h2 { margin: 0 0 6px; font-size: 16px; }
+  dialog p { margin: 0 0 8px; color: #9a9a9a; font-size: 12.5px; }
+  dialog label { display: block; font-size: 12px; color: #9a9a9a; margin: 12px 0 5px; }
+  dialog input { width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 7px; border: 1px solid #3c3c3c;
+    background: #1b1b1c; color: #e6e6e6; font: inherit; outline: none; }
+  dialog input:focus { border-color: #1f6b73; box-shadow: 0 0 0 3px rgba(78,201,208,.18); }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  dialog .row button { padding: 8px 14px; border-radius: 7px; border: 1px solid #3c3c3c; background: none; color: #ddd;
+    font: inherit; cursor: pointer; }
+  dialog .row button.primary { background: #1f6b73; border-color: #1f6b73; color: #fff; }
+  dialog .err { color: #f28b82; font-size: 12.5px; min-height: 16px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="name">XCstream</span>
+  <button data-mode="live">Live</button>
+  <button data-mode="setup">Setup</button>
+  <button data-mode="initial">Initial Setup</button>
+  <span class="hint" id="hint"></span>
+  <a id="dash" target="_blank" rel="noopener">Dashboard &#8599;</a>
+  <span id="acct"><span class="who" id="who"></span><button id="chg">Change login</button><button id="out">Sign out</button></span>
+</header>
+<dialog id="dlg">
+  <form id="chgform" method="dialog">
+    <h2>Change login</h2>
+    <p>Other browsers are signed out when you save.</p>
+    <label for="cp">Current password</label><input id="cp" type="password" autocomplete="current-password" required>
+    <label for="nu">User name</label><input id="nu" autocomplete="username" required>
+    <label for="np">New password (8 characters or more)</label><input id="np" type="password" autocomplete="new-password" required>
+    <label for="nc">Confirm new password</label><input id="nc" type="password" autocomplete="new-password" required>
+    <div class="err" id="cerr"></div>
+    <div class="row"><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Save</button></div>
+  </form>
+</dialog>
+<div id="wrap"><div id="term"></div></div>
+<script src="/xterm.js"></script>
+<script src="/addon-fit.js"></script>
+<script>
+(() => {
+  const HINTS = {
+    live: "Live status. Use Setup to change settings.",
+    setup: "XCstream Setup. Use the keyboard as in a terminal.",
+    initial: "XCstream Initial Setup. Use the keyboard as in a terminal.",
+    starting: "Starting\u2026",
+  };
+  const term = new Terminal({
+    fontFamily: 'Menlo, "SF Mono", "DejaVu Sans Mono", "Cascadia Mono", Consolas, monospace',
+    fontSize: 14, scrollback: 3000, cursorBlink: false,
+    theme: { background: "#1e1e1e" },
+  });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(document.getElementById("term"));
+  fit.fit();
+
+  const enc = new TextEncoder();
+  let ws = null, mode = "starting";
+  const send = (s) => { if (ws && ws.readyState === 1) ws.send(enc.encode("0" + s)); };
+
+  // ---- terminal connection (ttyd protocol) ----
+  function connect() {
+    ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws", ["tty"]);
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => {
+      term.reset();
+      if (mode === "live") term.write("\x1b[?25l");
+      ws.send(enc.encode(JSON.stringify({ AuthToken: "", columns: term.cols, rows: term.rows })));
+    };
+    ws.onmessage = (ev) => {
+      const d = new Uint8Array(ev.data);
+      if (d[0] === 48) term.write(d.subarray(1)); // '0' = output
+    };
+    ws.onclose = () => setTimeout(connect, 1500);
+  }
+  term.onData((d) => send(d));
+  term.onResize(({ cols, rows }) => {
+    if (ws && ws.readyState === 1) ws.send(enc.encode("1" + JSON.stringify({ columns: cols, rows })));
+  });
+  new ResizeObserver(() => fit.fit()).observe(document.getElementById("wrap"));
+  connect();
+
+  // ---- title bar ----
+  const buttons = [...document.querySelectorAll("header button[data-mode]")];
+  buttons.forEach((b) => b.addEventListener("click", async () => {
+    const m = b.dataset.mode;
+    if (m === mode) { term.focus(); return; }
+    if (mode === "setup" && !confirm("Leave Setup? Changes you have not saved with S are discarded.")) return;
+    if (m === "initial" && !confirm("Start Initial Setup from scratch? Your current settings are backed up first, and restored if you don't finish.")) return;
+    await fetch("/api/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: m }) });
+    term.focus();
+  }));
+  async function poll() {
+    try {
+      const r = await fetch("/api/state", { cache: "no-store" });
+      if (r.status === 401) { location.replace("/login"); return; }
+      const s = await r.json();
+      if (s.mode !== mode) {
+        mode = s.mode;
+        // XCstream hides the cursor on its live screen only when it starts;
+        // a browser that attaches later would otherwise show one.
+        term.write(mode === "live" ? "\x1b[?25l" : "\x1b[?25h");
+      }
+      buttons.forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+      document.getElementById("hint").textContent = HINTS[mode] || "";
+      const a = document.getElementById("dash");
+      a.href = location.protocol + "//" + location.hostname + ":" + s.dashboard_port + "/dashboard";
+    } catch (e) {}
+    setTimeout(poll, 1000);
+  }
+  poll();
+  term.focus();
+
+  // ---- optional login (WEB_LOGIN=true) ----
+  const $ = (id) => document.getElementById(id);
+  const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  fetch("/api/login-state", { cache: "no-store" }).then((r) => r.json()).then((s) => {
+    if (!s.enabled) return;
+    $("acct").style.display = "flex";
+    $("who").textContent = s.username || "";
+    $("nu").value = s.username || "";
+  }).catch(() => {});
+  $("out").addEventListener("click", async () => { await post("/api/logout"); location.replace("/login"); });
+  $("chg").addEventListener("click", () => { $("cerr").textContent = ""; $("dlg").showModal(); $("cp").focus(); });
+  $("cancel").addEventListener("click", () => { $("dlg").close(); term.focus(); });
+  $("chgform").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if ($("np").value !== $("nc").value) { $("cerr").textContent = "The new passwords don't match."; return; }
+    const r = await post("/api/login-change", { current_password: $("cp").value, username: $("nu").value, password: $("np").value });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $("cerr").textContent = d.error || "Something went wrong."; return; }
+    $("who").textContent = $("nu").value.trim();
+    ["cp", "np", "nc"].forEach((id) => ($(id).value = ""));
+    $("dlg").close();
+    term.focus();
+  });
+})();
+</script>
+</body>
+</html>
