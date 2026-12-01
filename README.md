@@ -1,7 +1,7 @@
 # XCstream for Docker
 
 **This is an unofficial Docker package. XCstream's author is not affiliated
-with it and does not support it.**
+with it and does not support it.** See [CONTRIBUTING](CONTRIBUTING.md).
 
 [XCstream](https://github.com/Xboxilla/XCstream) by **Eyal Benedek**
 (PowerCC) is a live-stream continuity and MPEG-TS recovery engine: it sits
@@ -9,8 +9,8 @@ between your IPTV source and your players, shares one pool of tuners, and
 rides out upstream drops instead of handing your player a dead stream.
 XCstream is set up and watched through its own terminal interface.
 
-This repository is just a Docker container for it. It runs XCstream on a
-Linux server and puts XCstream's own terminal interface in your browser, so
+This repository is just a Docker container for it, for Intel/AMD (`amd64`)
+and ARM (`arm64`) servers. It runs XCstream on Linux and puts XCstream's own terminal interface in your browser, so
 you never need `docker exec`. Everything you see on that page is XCstream,
 exactly as its author designed it. All credit for XCstream goes to him; please
 read [his README](https://github.com/Xboxilla/XCstream#readme) and
@@ -25,6 +25,10 @@ read [his README](https://github.com/Xboxilla/XCstream#readme) and
   newer one it is downloaded, checked against the release's `SHA256SUMS`,
   tried once, and only then put in place. If GitHub can't be reached, the
   installed copy starts.
+- **The right build for your CPU.** XCstream publishes separate Linux
+  packages for `amd64` and `arm64`. The container picks the one for the
+  machine it runs on and checks that the program and its FFmpeg really are
+  built for that CPU before installing them.
 - **XCstream's terminal in a browser.** Open the web page and you are in
   XCstream: its live tuner screen, its Setup and its Initial Setup, with the
   keyboard working as in a terminal.
@@ -38,16 +42,11 @@ read [his README](https://github.com/Xboxilla/XCstream#readme) and
 You need Docker with Docker Compose v2
 ([install Docker](https://docs.docker.com/engine/install/)).
 
-1. Get this repository and build the image:
+1. Make a folder named `xcstream` and save the
+   [`docker-compose.yml`](docker-compose.yml) below in it. Edit `PUID`,
+   `PGID` and `TZ` if you like; nothing else needs changing to start.
 
-   ```bash
-   git clone <this repository> xcstream-docker
-   cd xcstream-docker
-   docker build -t xcstream-docker:latest .
-   ```
-
-2. Start it with the [`docker-compose.yml`](docker-compose.yml) in this
-   folder (edit `PUID`, `PGID` and `TZ` first if you like):
+2. In that folder, start it:
 
    ```bash
    docker compose up -d
@@ -67,26 +66,27 @@ You need Docker with Docker Compose v2
 # Save this file in a folder and run: docker compose up -d
 # Then open http://<docker-host-ip>:7681 in a browser.
 #
-# XCstream is not in the image: the newest release is downloaded from
-# https://github.com/Xboxilla/XCstream at every start.
+# Pulls the pre-built multi-arch image (amd64 and arm64) from GHCR.
+# XCstream itself is not in the image: the newest release for your CPU is
+# downloaded from https://github.com/Xboxilla/XCstream at every start.
 ########################################
 
 services:
   xcstream:
-    image: xcstream-docker:latest   # build it first: docker build -t xcstream-docker:latest .
+    image: ghcr.io/mackid1993/xcstream-docker:latest
     container_name: xcstream
     restart: unless-stopped
-    stop_grace_period: 30s           # time for XCstream's own clean shutdown
+    stop_grace_period: 30s   # time for XCstream's own clean shutdown
 
     ports:
-      - "7681:7681"   # this image's web page: XCstream's terminal in a browser
+      - "7681:7681"   # XCstream's terminal in your browser
       - "5004:5004"   # XCstream proxy (players stream from here)
       - "5005:5005"   # XCstream dashboard, playlist.m3u and epg.xml
 
     environment:
-      PUID: "1000"    # owner of the files in ./data (Unraid: 99)
-      PGID: "1000"    # (Unraid: 100)
-      TZ: "UTC"       # your time zone, for XCstream's log, e.g. America/New_York
+      PUID: "1000"         # owner of the files in ./data (Unraid: 99)
+      PGID: "1000"         # (Unraid: 100)
+      TZ: "UTC"            # your time zone, for XCstream's log, e.g. America/New_York
       WEB_LOGIN: "false"   # "true" puts a login on the web page; you create it on your first visit
 
     volumes:
@@ -172,17 +172,32 @@ in `XCstream.json`. XCstream also reads `XC_...` environment variables, which
 override `XCstream.json` (for example `XC_AVAILABLE_TUNERS`); see its
 `--help`. While such a variable is set, it wins over what Setup saves.
 
+## Versions and updates
+
+| What | How it updates |
+|---|---|
+| **XCstream** | Restart the container: `docker compose restart`. It installs XCstream's newest release, or keeps the installed one if nothing is newer. |
+| **The image** (Ubuntu and the web page) | Rebuilt on the 1st of each month. Update with `docker compose pull && docker compose up -d`. |
+
+To see what a start did:
+
+```bash
+docker logs xcstream 2>&1 | grep -E "xc-update|xcstream\]"
+```
+
+`XCstream v0.9.10-beta is up to date` means nothing was downloaded;
+`downloading`, `checksum verified`, `package is built for linux-arm64` (or
+`linux-amd64`) and `installed` mean a new release was put in place.
+
 ## Everyday commands
 
 ```bash
-docker compose up -d          # start
-docker compose restart        # restart (installs a newer XCstream if there is one)
-docker compose logs -f        # follow XCstream's log
-docker compose down           # stop and remove the container (./data stays)
+docker compose up -d                          # start
+docker compose restart                        # restart (installs a newer XCstream if there is one)
+docker compose pull && docker compose up -d   # update the image
+docker compose logs -f                        # follow XCstream's log
+docker compose down                           # stop and remove the container (./data stays)
 ```
-
-To update the container itself after pulling this repository, build the
-image again and run `docker compose up -d`.
 
 ## Login
 
@@ -208,6 +223,23 @@ The password is never stored, only a salted scrypt hash, in
 
 The login protects this page only. XCstream's own ports (`5004`, `5005`)
 have no login; keep them on your local network.
+
+## Advanced
+
+<details>
+<summary>Build the image yourself</summary>
+
+```bash
+git clone https://github.com/mackid1993/xcstream-docker
+cd xcstream-docker
+docker build -t ghcr.io/mackid1993/xcstream-docker:latest .
+docker compose up -d
+```
+
+Compose uses the image you built as long as you don't run
+`docker compose pull`.
+
+</details>
 
 ## Credits and license
 

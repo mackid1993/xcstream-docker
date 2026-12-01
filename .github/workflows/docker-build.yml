@@ -1,0 +1,150 @@
+name: Build and Push Docker Image
+
+on:
+  schedule:
+    # Rebuild on the 1st of every month at midnight Eastern Time (5:00 UTC)
+    # to pick up base-image updates. XCstream itself is installed at
+    # container start, so new XCstream releases need no rebuild.
+    - cron: '0 5 1 * *'
+  # Manual builds from the Actions tab. Pushes never build.
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      build_date: ${{ steps.v.outputs.build_date }}
+      image: ${{ steps.v.outputs.image }}
+    steps:
+      - name: Generate version and lowercase image name
+        id: v
+        run: |
+          VERSION=$(date +'%Y.%m.%d')-${{ github.run_number }}
+          BUILD_DATE=${{ github.event.head_commit.timestamp }}
+          if [ -z "$BUILD_DATE" ]; then
+            BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
+          fi
+          IMAGE="${{ env.REGISTRY }}/${GITHUB_REPOSITORY,,}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_date=${BUILD_DATE}" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "Version ${VERSION}, built ${BUILD_DATE}, image ${IMAGE}"
+
+  # Each architecture builds natively (no QEMU), then a manifest joins them.
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+            arch: amd64
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          pull: true
+          labels: |
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.created=${{ needs.prepare.outputs.build_date }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ needs.prepare.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=registry,ref=${{ needs.prepare.outputs.image }}:buildcache-${{ matrix.arch }}
+          cache-to: type=registry,ref=${{ needs.prepare.outputs.image }}:buildcache-${{ matrix.arch }},mode=max
+          provenance: false
+          sbom: false
+
+      # On this architecture's own runner: the image must install XCstream's
+      # package for this CPU (linux-amd64 or linux-arm64) and run it.
+      - name: Test that the matching XCstream package installs and runs
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}@${{ steps.build.outputs.digest }}
+          WANT: linux-${{ matrix.arch }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          docker run --rm -e WANT -e GITHUB_TOKEN -e XC_INSTALL=/tmp/xc --entrypoint /bin/sh "$IMAGE" -c '
+            set -e
+            uname -m
+            BIN=$(xc-update)
+            echo "program: $BIN"
+            case "$BIN" in *"-$WANT") ;; *) echo "expected a $WANT program"; exit 1 ;; esac
+            grep -q "\"arch\": \"$WANT\"" /tmp/xc/.xcstream-install.json
+            "$BIN" --help | head -n 3
+            /tmp/xc/bin/ffmpeg -hide_banner -version | head -n 1
+          '
+
+      - name: Export digest
+        run: |
+          mkdir -p /tmp/digests
+          d="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${d#sha256:}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create and push multi-arch manifest
+        working-directory: /tmp/digests
+        run: |
+          IMAGE="${{ needs.prepare.outputs.image }}"
+          docker buildx imagetools create \
+            -t "${IMAGE}:latest" \
+            -t "${IMAGE}:${{ needs.prepare.outputs.version }}" \
+            $(printf "${IMAGE}@sha256:%s " *)
+
+      - name: Inspect
+        run: docker buildx imagetools inspect "${{ needs.prepare.outputs.image }}:latest"

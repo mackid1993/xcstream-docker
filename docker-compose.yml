@@ -4,26 +4,27 @@
 # Save this file in a folder and run: docker compose up -d
 # Then open http://<docker-host-ip>:7681 in a browser.
 #
-# XCstream is not in the image: the newest release is downloaded from
-# https://github.com/Xboxilla/XCstream at every start.
+# Pulls the pre-built multi-arch image (amd64 and arm64) from GHCR.
+# XCstream itself is not in the image: the newest release for your CPU is
+# downloaded from https://github.com/Xboxilla/XCstream at every start.
 ########################################
 
 services:
   xcstream:
-    image: xcstream-docker:latest   # build it first: docker build -t xcstream-docker:latest .
+    image: ghcr.io/mackid1993/xcstream-docker:latest
     container_name: xcstream
     restart: unless-stopped
-    stop_grace_period: 30s           # time for XCstream's own clean shutdown
+    stop_grace_period: 30s   # time for XCstream's own clean shutdown
 
     ports:
-      - "7681:7681"   # this image's web page: XCstream's terminal in a browser
+      - "7681:7681"   # XCstream's terminal in your browser
       - "5004:5004"   # XCstream proxy (players stream from here)
       - "5005:5005"   # XCstream dashboard, playlist.m3u and epg.xml
 
     environment:
-      PUID: "1000"    # owner of the files in ./data (Unraid: 99)
-      PGID: "1000"    # (Unraid: 100)
-      TZ: "UTC"       # your time zone, for XCstream's log, e.g. America/New_York
+      PUID: "1000"         # owner of the files in ./data (Unraid: 99)
+      PGID: "1000"         # (Unraid: 100)
+      TZ: "UTC"            # your time zone, for XCstream's log, e.g. America/New_York
       WEB_LOGIN: "false"   # "true" puts a login on the web page; you create it on your first visit
 
     volumes:
