@@ -1,5 +1,7 @@
 # XCstream for Docker
 
+<img src="logo.png" alt="" width="96" align="right">
+
 **This is an unofficial Docker package. XCstream's author is not affiliated
 with it and does not support it.** See [CONTRIBUTING](CONTRIBUTING.md).
 
@@ -227,6 +229,25 @@ have no login; keep them on your local network.
 ## Advanced
 
 <details>
+<summary>Logo for your Docker dashboard</summary>
+
+XCstream has no logo of its own, so this repository has a generic one
+(public domain) for dashboards and stacks:
+
+```
+https://raw.githubusercontent.com/mackid1993/xcstream-docker/main/logo.png
+```
+
+On Unraid's Compose Manager, add it to the service in the compose file:
+
+```yaml
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/mackid1993/xcstream-docker/main/logo.png"
+```
+
+</details>
+
+<details>
 <summary>Build the image yourself</summary>
 
 ```bash
@@ -258,5 +279,9 @@ This container was made with the author's permission. Thank you to Eyal for
 XCstream.
 
 The files in this repository are under the [0BSD license](LICENSE). The
+logo is based on
+[Broadcast icon](https://commons.wikimedia.org/wiki/File:Broadcast_icon.png)
+by Lycopene579, dedicated to the public domain (CC0); it is not XCstream's
+logo. The
 browser terminal uses [xterm.js](https://github.com/xtermjs/xterm.js) (MIT),
 downloaded when the image is built; see [NOTICE](NOTICE).

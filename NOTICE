@@ -9,6 +9,13 @@ Not included in this repository or in the image:
   https://github.com/Xboxilla/XCstream/releases under its own license
   (LICENSE-XCSTREAM.md in each release).
 
+In this repository:
+
+- logo.png: based on "Broadcast icon" by Lycopene579, Wikimedia Commons,
+  CC0 1.0 (public domain dedication),
+  https://commons.wikimedia.org/wiki/File:Broadcast_icon.png
+  Recolored and placed on a background; the result is also CC0.
+
 Downloaded into the image when it is built:
 
 - xterm.js 5.5.0 and @xterm/addon-fit 0.10.0, MIT License,
