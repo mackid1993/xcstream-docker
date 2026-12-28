@@ -61,6 +61,23 @@ first_setup() {
   if [ -f "$CFG" ]; then clear; printf '\n  Setup is done. Starting XCstream...\n'; fi
 }
 
+# Setup saves on S and Enter, then shows what it saved and waits for Enter again
+# before it ends. Once the settings are written, it is ended here after a moment.
+setup() {
+  local was; was=$(stat -c %y.%i "$CFG")
+  (
+    until [ "$(stat -c %y.%i "$CFG" 2>/dev/null || echo "$was")" != "$was" ]; do sleep 0.5; done
+    sleep 2
+    pkill -TERM -f "^$BIN --setup --config $CFG\$"
+    sleep 3
+    pkill -KILL -f "^$BIN --setup --config $CFG\$"
+  ) </dev/null >/dev/null 2>&1 &
+  local watch=$!
+  "$BIN" --setup --config "$CFG"
+  kill "$watch" 2>/dev/null
+  wait "$watch" 2>/dev/null
+}
+
 while true; do
   w=$(want)
   [ "$w" = stop ] && exit 0
@@ -71,7 +88,7 @@ while true; do
     setup)
       setwant live
       if [ -f "$CFG" ]; then
-        "$BIN" --setup --config "$CFG"
+        setup
       else
         setwant initial
       fi

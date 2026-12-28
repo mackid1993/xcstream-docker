@@ -537,7 +537,7 @@ events. Above it are three buttons:
 
 | Button | What it does |
 |---|---|
-| **Setup** | Opens every XCstream setting. Save with **S**, then **Enter**. That provider's channels are off while Setup is open; the button is **Leave Setup** then. |
+| **Setup** | Opens every XCstream setting. To leave, press **S**, then **Enter**. That provider's channels are off while Setup is open. |
 | **Copy playlist link** | The link to give your player. |
 | **Copy guide link** | The guide, for a player that asks for it separately. The playlist already names it, and many players find it there. |
 

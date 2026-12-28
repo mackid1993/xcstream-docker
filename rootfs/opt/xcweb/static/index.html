@@ -105,7 +105,7 @@
   const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const HINTS = {
     live: "",
-    setup: "Channels are off while Setup is open. Press S, then Enter, to save.",
+    setup: "Now in Setup. To leave, press S, then Enter.",
     initial: "Use your keyboard to answer XCstream's questions.",
     asking: "XCstream hasn't started. Its screen below says why.",
     starting: "Starting\u2026",
@@ -202,9 +202,8 @@
     const p = cur();
     document.title = p ? `${p.name} - XCstream` : "XCstream";
     if (p) {
-      // The first setup of a provider can't be left: there is nothing to go back to.
-      $("setup").hidden = p.mode === "initial" && !p.redoing;
-      $("setup").textContent = inSetup(p) ? "Leave Setup" : "Setup";
+      // In Setup there is only text here: XCstream's own keys lead out of it.
+      $("setup").hidden = p.mode === "setup" || p.mode === "initial";
       if ($("hint").textContent !== HINTS[p.mode]) $("hint").textContent = HINTS[p.mode] || "";
     }
     document.querySelectorAll(".prov").forEach((el) => {
@@ -263,12 +262,9 @@
   $("copyepg").addEventListener("click", () => copy(link(cur(), "epg.xml"), $("copyepg")));
 
   // ---- XCstream's own screens ----
-  const inSetup = (p) => p.mode === "setup" || p.redoing;
   $("setup").addEventListener("click", async () => {
-    const p = cur();
-    if (p.mode === "setup" && !confirm("Leave Setup? Anything you haven't saved with S and Enter is lost.")) return;
-    await post("/xc/api/mode", { provider: p.n, mode: inSetup(p) ? "live" : "setup" });
-    terms[p.n].term.focus();
+    await post("/xc/api/mode", { provider: open, mode: "setup" });
+    terms[open].term.focus();
   });
 
   async function load() {
