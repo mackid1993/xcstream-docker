@@ -1,10 +1,10 @@
-"""Puts this page's tabs around XCstream's dashboard on XCstream's own port.
+"""Puts this page on each provider's own port.
 
-A provider's playlist, guide and dashboard share one port. XCstream answers on
-it, and nothing can be added to its dashboard from outside, so this listens in
-front of it. A browser that opens /dashboard gets the page; every other request
-goes to XCstream and its answer comes back byte for byte. Channels play from the
-other port, which players reach directly. If this stops, they keep playing.
+XCstream answers on that port with the provider's playlist and guide, and with a
+small dashboard of its own. This listens in front of it. A browser that opens the
+port, or its /dashboard, gets this page with XCstream's terminal; every other
+request goes to XCstream and its answer comes back byte for byte. Channels play
+from the other port, which players reach directly. If this stops, they keep playing.
 
 docker-compose.yml points each playlist port here and sets PAGE_ON_PLAYLIST_PORTS."""
 import asyncio, os, sys

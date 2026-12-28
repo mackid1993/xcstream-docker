@@ -43,7 +43,6 @@
   #bar .hint { color: var(--muted); margin-left: 10px; }
   #bar .right { margin-left: auto; display: flex; align-items: center; gap: 4px; }
   #terms { flex: 1; min-height: 0; position: relative; }
-  #board { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); }
   .term { position: absolute; inset: 12px 14px 8px; visibility: hidden; }
   .term.on { visibility: visible; }
   .term .xterm-viewport { scrollbar-color: #3a464d transparent; scrollbar-width: thin; }
@@ -92,14 +91,11 @@
 </div></main>
 
 <div id="bar" hidden>
-  <button class="plain" data-mode="live">Live</button>
-  <button class="plain" data-mode="setup">Setup</button>
-  <button class="plain" id="dash">Dashboard</button>
+  <button class="plain" id="setup">Setup</button>
   <span class="hint" id="hint"></span>
-  <span class="right"><button class="plain" id="copypl">Copy playlist link</button></span>
+  <span class="right"><button class="plain" id="copypl">Copy playlist link</button><button class="plain" id="copyepg">Copy guide link</button></span>
 </div>
 <div id="terms" hidden></div>
-<iframe id="board" title="XCstream dashboard" hidden></iframe>
 
 <script src="/xc/xterm.js"></script>
 <script src="/xc/addon-fit.js"></script>
@@ -109,24 +105,24 @@
   const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const HINTS = {
     live: "",
-    setup: "Use your keyboard. Press S, then Enter, to save.",
+    setup: "Channels are off while Setup is open. Press S, then Enter, to save.",
     initial: "Use your keyboard to answer XCstream's questions.",
     asking: "XCstream hasn't started. Its screen below says why.",
     starting: "Starting\u2026",
   };
   const STATES = { live: "Set up and running", setup: "Set up. Settings are open", initial: "Not set up yet", starting: "Starting\u2026", asking: "Needs your attention", error: "Not started" };
-  let provs = [], host = "", front = false, board = false, open = null;   // open: provider number, or 0 for the front page
+  let provs = [], host = "", front = false, open = null;   // open: provider number, or 0 for the front page
   const cur = () => provs.find((p) => p.n === open);
   // XCstream's own port, at the address players use.
   const link = (p, file) => `http://${host || location.hostname}:${p.port}/${file}`;
 
-  // Each provider lives on its own port, at XCstream's own /dashboard. Its terminal is
-  // there too, as #live. (An older compose file has no such page; all tabs stay here.)
+  // Each provider's tab is on that provider's own port. (An older compose file doesn't
+  // put the page there; then all tabs stay here.)
   const away = (p) => front && String(p.port) !== location.port;
-  function go(n, live) {
+  function go(n) {
     const p = provs.find((x) => x.n === n);
-    if (p && !p.error && away(p)) location.href = `http://${location.hostname}:${p.port}/dashboard${live ? "#live" : ""}`;
-    else { board = !live; show(n); }
+    if (p && !p.error && away(p)) location.href = `http://${location.hostname}:${p.port}/`;
+    else show(n);
   }
 
   // ---- one terminal per provider, made the first time its tab is opened ----
@@ -165,30 +161,25 @@
     term.onResize(() => send(size()));
     return t;
   }
-  new ResizeObserver(() => { if (open && !board && terms[open]) terms[open].fit.fit(); }).observe($("terms"));
+  new ResizeObserver(() => { if (open && terms[open]) terms[open].fit.fit(); }).observe($("terms"));
 
   // ---- tabs ----
   function show(n, keep) {
     if (n && !provs.some((p) => p.n === n && !p.error)) n = 0;
     open = n;
     $("home").hidden = n !== 0;
-    $("bar").hidden = n === 0;
-    $("terms").hidden = n === 0 || board;
-    // The dashboard keeps asking for news, so it is only loaded while it is shown.
-    const src = n && board ? `/xc/dashboard/${n}/` : "about:blank";
-    $("board").hidden = !(n && board);
-    if ($("board").dataset.src !== src) { $("board").dataset.src = src; $("board").src = src; }
+    $("bar").hidden = $("terms").hidden = n === 0;
     if (n) {
       const t = terminal(n);
       Object.values(terms).forEach((x) => x.el.classList.toggle("on", x === t));
-      if (!board) { t.fit.fit(); t.term.focus(); }
+      t.fit.fit();
+      t.term.focus();
     } else fillHome();
-    if (!keep) history.replaceState(null, "", !n ? "#providers" : front ? (board ? location.pathname : "#live") : "#" + n + (board ? "-dashboard" : ""));
+    if (!keep) history.replaceState(null, "", !n ? "#providers" : front ? location.pathname : "#" + n);
     draw();
   }
   $("logo").addEventListener("click", () => show(0));
-  $("tabs").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) +b.dataset.n ? go(+b.dataset.n, front ? open > 0 && !board : !board) : show(0); });
-  $("dash").addEventListener("click", () => { board = true; show(open); });
+  $("tabs").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) +b.dataset.n ? go(+b.dataset.n) : show(0); });
   $("tabs").addEventListener("keydown", (ev) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
     if (!step) return;
@@ -211,12 +202,10 @@
     const p = cur();
     document.title = p ? `${p.name} - XCstream` : "XCstream";
     if (p) {
-      document.querySelectorAll("#bar [data-mode]").forEach((b) => b.setAttribute("aria-pressed", !board && b.dataset.mode === ({ initial: "setup", asking: "setup" }[p.mode] || p.mode)));
-      // Until a provider is set up there is nothing live to show.
-      document.querySelector("#bar [data-mode=live]").hidden = p.mode === "initial" && !p.redoing;
+      // The first setup of a provider can't be left: there is nothing to go back to.
+      $("setup").hidden = p.mode === "initial" && !p.redoing;
+      $("setup").textContent = inSetup(p) ? "Leave Setup" : "Setup";
       if ($("hint").textContent !== HINTS[p.mode]) $("hint").textContent = HINTS[p.mode] || "";
-      $("hint").hidden = board;
-      $("dash").setAttribute("aria-pressed", board);
     }
     document.querySelectorAll(".prov").forEach((el) => {
       const q = provs.find((x) => x.n === +el.dataset.n);
@@ -234,7 +223,7 @@
   async function wizard(p) {
     if (!confirm(`Run setup again for ${p.name}? It stops playing until you finish. If you leave before the end, your current settings come back.`)) return;
     await post("/xc/api/mode", { provider: p.n, mode: "initial" });
-    go(p.n, true);
+    go(p.n);
   }
 
   // ---- front page ----
@@ -248,7 +237,7 @@
         <dl class="links"><dt>Playlist</dt><dd><code></code></dd><button type="button" class="plain">Copy</button>
         <dt>Guide</dt><dd><code></code></dd><button type="button" class="plain">Copy</button></dl>`;
       el.querySelector("h2").textContent = p.name;
-      el.querySelector(".primary").addEventListener("click", () => go(p.n, !front || p.mode === "initial"));
+      el.querySelector(".primary").addEventListener("click", () => go(p.n));
       el.querySelector(".again").addEventListener("click", () => wizard(p));
       const codes = el.querySelectorAll("code"), copies = el.querySelectorAll(".links button");
       ["playlist.m3u", "epg.xml"].forEach((f, i) => {
@@ -271,17 +260,16 @@
     setTimeout(() => (btn.textContent = was), 1500);
   }
   $("copypl").addEventListener("click", () => copy(link(cur(), "playlist.m3u"), $("copypl")));
+  $("copyepg").addEventListener("click", () => copy(link(cur(), "epg.xml"), $("copyepg")));
 
   // ---- XCstream's own screens ----
-  document.querySelectorAll("#bar [data-mode]").forEach((b) => b.addEventListener("click", async () => {
-    const p = cur(), m = b.dataset.mode;
-    if (board) { board = false; show(open); }
-    if (m !== p.mode && !(p.mode === "initial" && m === "setup")) {
-      if (p.mode === "setup" && !confirm("Leave Setup? Anything you haven't saved with S and Enter is lost.")) return;
-      await post("/xc/api/mode", { provider: p.n, mode: m });
-    }
+  const inSetup = (p) => p.mode === "setup" || p.redoing;
+  $("setup").addEventListener("click", async () => {
+    const p = cur();
+    if (p.mode === "setup" && !confirm("Leave Setup? Anything you haven't saved with S and Enter is lost.")) return;
+    await post("/xc/api/mode", { provider: p.n, mode: inSetup(p) ? "live" : "setup" });
     terms[p.n].term.focus();
-  }));
+  });
 
   async function load() {
     const r = await fetch("/xc/api/state", { cache: "no-store" });
@@ -306,11 +294,10 @@
     if (front) {
       const p = provs.find((x) => !away(x));
       if (!p || location.hash === "#providers") return 0;
-      // Not set up yet, or stuck: the terminal is where that is dealt with.
-      board = location.hash !== "#live" && !["initial", "asking", "setup"].includes(p.mode);
       return p.n;
     }
-    const [, n, d] = location.hash.match(/^#(\d+)(-dashboard)?$/) || []; board = !!d; return +n || 0; };
+    return +(location.hash.match(/^#(\d+)/) || [])[1] || 0;
+  };
   (async function begin() {
     // The terminal measures its font once, when it is made, so have it ready first.
     await document.fonts.load('14px "XC Terminal"', "\u2500a").catch(() => {});

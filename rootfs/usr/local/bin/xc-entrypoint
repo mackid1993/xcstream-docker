@@ -95,7 +95,7 @@ page() {
 }
 page &
 
-# The page on each provider's own /dashboard. It opens its ports as root and
+# The page on each provider's own port. It opens its ports as root and
 # then runs as XCstream's user. Streams don't pass through it.
 if [ "${PAGE_ON_PLAYLIST_PORTS:-}" = true ]; then
   while true; do

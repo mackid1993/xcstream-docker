@@ -25,7 +25,7 @@ credit for XCstream goes to him; please read
 
 - **As many providers as you have, up to 40.** XCstream handles one provider. This container downloads it once and runs a separate copy for each of yours, with its own settings, log, tuners and ports.
 - **XCstream is not changed in any way.** Your players get every channel straight from XCstream's own port. Nothing in this container sits between them, so what you watch is exactly what XCstream sends.
-- **Its terminal in your browser.** One page has a tab for each provider with XCstream's own Live screen, Setup and dashboard. The same page is on each provider's own `/dashboard`. The page is separate from XCstream: if it stops, your channels keep playing.
+- **Its terminal in your browser.** One page has a tab for each provider with XCstream's own terminal and its Setup. Each tab opens on that provider's own port. The page is separate from XCstream: if it stops, your channels keep playing.
 - **Always the newest XCstream.** It is not in the image. At every start the container checks [XCstream's releases](https://github.com/Xboxilla/XCstream/releases); a newer one is downloaded, checked against the release's `SHA256SUMS`, and tried once before it is put in place. If GitHub can't be reached, the installed copy starts.
 - **For Intel, AMD and ARM.** The container picks XCstream's own package for the machine it runs on.
 
@@ -33,7 +33,7 @@ credit for XCstream goes to him; please read
 
 This container has no authentication at all. Anyone who can reach its web page
 can change every setting. Anyone who can reach a provider's ports can open its
-playlist and its dashboard, and can play its channels.
+playlist and its terminal, and can play its channels.
 
 - Only run it in an environment you fully control and trust.
 - Keep it on your own network. Never forward its ports from the internet.
@@ -87,7 +87,7 @@ services:
       PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
       PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
-      PAGE_ON_PLAYLIST_PORTS: "true" # Goes with the ports below: the page is also on every provider's /dashboard
+      PAGE_ON_PLAYLIST_PORTS: "true" # Goes with the ports below: the page is also on every provider's own port
 
       # XCstream's own settings, all optional. Each one is explained in .env; left out, XCstream
       # uses what you saved in its Setup. With a provider's number at the end (XC_AVAILABLE_TUNERS_2)
@@ -108,7 +108,6 @@ services:
       XC_BUFFER_DIR: "${XC_BUFFER_DIR:-}" # Buffer folder
       XC_FFMPEG_PATH: "${XC_FFMPEG_PATH:-}" # Your own FFmpeg
       XC_FFPROBE_PATH: "${XC_FFPROBE_PATH:-}" # Your own ffprobe
-      XC_WEB_REFRESH_SECS: "${XC_WEB_REFRESH_SECS:-}" # Dashboard refresh
       XC_LOG_MAX_BYTES: "${XC_LOG_MAX_BYTES:-}" # Largest log size
       XC_VERBOSE_DIAGNOSTICS: "${XC_VERBOSE_DIAGNOSTICS:-}" # Detailed log
       XC_LOG_FILE: "${XC_LOG_FILE:-}" # Log file
@@ -123,8 +122,8 @@ services:
       # Your providers' ports: 40 slots of two, filled from .env. A slot left out of .env opens nothing
       # new (it falls back to provider 1's ports, which are already open).
       # Channels go straight to XCstream. The playlist port goes to 300 (30002, 30003... for the next
-      # ones) in the container, which puts the page's tabs on XCstream's /dashboard and passes
-      # everything else on to XCstream.
+      # ones) in the container, which shows the page to a browser and passes everything else on to
+      # XCstream.
       - "${STREAM_PORT_1:-5004}:${STREAM_PORT_1:-5004}"
       - "${PLAYLIST_PORT_1:-5005}:300"
       - "${STREAM_PORT_2:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_2:-${STREAM_PORT_1:-5004}}"
@@ -247,7 +246,7 @@ HOST_IP=
 #   PROVIDER_1       its name. The page shows it, and the provider's folder in DATA_DIR is named after
 #                    it: letters and numbers only, so "My provider" becomes Myprovider.
 #   STREAM_PORT_1    the port its channels play from.
-#   PLAYLIST_PORT_1  the port its playlist, guide and dashboard are on. This page is there too.
+#   PLAYLIST_PORT_1  the port its playlist and guide are on. Its tab on the page opens there too.
 #
 # Any two free ports will do, in any order. Every port here must be different.
 # To see which ports are already taken on this machine:
@@ -438,12 +437,7 @@ UI_PORT=7681
 #XC_FFPROBE_PATH=/data/tools/ffprobe
 
 
-# ===== Dashboard and log =============================================================================
-
-# ----- XC_WEB_REFRESH_SECS ---------------------------------------------------------------------------
-# How often the dashboard refreshes, in seconds.
-# Default: 1
-#XC_WEB_REFRESH_SECS=2
+# ===== Log ===========================================================================================
 
 # ----- XC_LOG_MAX_BYTES ------------------------------------------------------------------------------
 # How large the log may get, in bytes. 20971520 is 20 MB.
@@ -509,8 +503,8 @@ itself, and the provider turns green.
 ## Choosing ports
 
 Each provider needs two ports of its own, because each one is a whole
-XCstream: one port for the streams, and one for its playlist, guide and
-dashboard. You pick them in `.env`. Any number from 1024 to 65535 works if
+XCstream: one port for the streams, and one for its playlist and
+guide. You pick them in `.env`. Any number from 1024 to 65535 works if
 nothing else on the machine uses it.
 
 To see what is taken:
@@ -537,16 +531,15 @@ under Network; leave those alone.
 
 ## Using it
 
-The tabs at the top are your providers. Each one takes you to that provider's own
-port, at `/dashboard`. There, the bar below
-them switches between XCstream's screens:
+The tabs at the top are your providers. Each one opens on that provider's own
+port and shows XCstream's terminal: tuners, channels, recoveries and recent
+events. Above it are three buttons:
 
-| Button | What it shows |
+| Button | What it does |
 |---|---|
-| **Live** | XCstream's live screen: tuners, channels, recoveries, recent events. |
-| **Setup** | Every XCstream setting. Save with **S**, then **Enter**; leaving without saving discards changes. |
+| **Setup** | Opens every XCstream setting. Save with **S**, then **Enter**. That provider's channels are off while Setup is open; the button is **Leave Setup** then. |
 | **Copy playlist link** | The link to give your player. |
-| **Dashboard** | XCstream's own web dashboard. XCstream runs it only while it is live, not in Setup. |
+| **Copy guide link** | The guide, for a player that asks for it separately. The playlist already names it, and many players find it there. |
 
 Inside a screen, use the keyboard exactly as XCstream asks. **Ctrl+C** on
 the live screen stops that XCstream; it starts again by itself after a few
@@ -562,10 +555,9 @@ don't finish.
 |---|---|
 | `http://<HOST_IP>:<PLAYLIST_PORT>/playlist.m3u` | The playlist, for your player. |
 | `http://<HOST_IP>:<PLAYLIST_PORT>/epg.xml` | The guide, if you gave XCstream one. |
-| `http://<HOST_IP>:<PLAYLIST_PORT>/dashboard` | The provider's dashboard, with the tabs on top. |
-| `http://<HOST_IP>:<PLAYLIST_PORT>/dashboard#live` | The provider's terminal. |
+| `http://<HOST_IP>:<PLAYLIST_PORT>` | The provider's terminal, in a browser. |
 
-The container answers on the playlist port to put the tabs there. The playlist,
+The container answers on the playlist port to show the page there. The playlist,
 the guide and everything else on it come from XCstream unchanged, and channels
 don't use that port at all.
 
@@ -611,7 +603,7 @@ These go in `.env`. After a change, run `docker compose up -d`.
 | `HOST_IP` | none, you must set it | The address of the machine that runs Docker. XCstream puts it in its playlist. |
 | `PROVIDER_1` to `PROVIDER_40` | none | A provider's name. |
 | `STREAM_PORT_1` to `STREAM_PORT_40` | none | The port that provider's channels play from. |
-| `PLAYLIST_PORT_1` to `PLAYLIST_PORT_40` | none | The port its playlist, guide and dashboard are on. |
+| `PLAYLIST_PORT_1` to `PLAYLIST_PORT_40` | none | The port its playlist and guide are on. |
 | `UI_PORT` | `7681` | The port for the web page. |
 | `PUID` / `PGID` | `1000` / `1000` | The user and group XCstream runs as, which own the data folder. The usual values are listed in `example.env`. |
 | `TZ` | `UTC` | Time zone for XCstream's log. |
@@ -641,7 +633,6 @@ can be set in `.env` instead, where each one is explained:
 | `XC_BUFFER_DIR` | Buffer folder |
 | `XC_FFMPEG_PATH` | Your own FFmpeg |
 | `XC_FFPROBE_PATH` | Your own ffprobe |
-| `XC_WEB_REFRESH_SECS` | Dashboard refresh |
 | `XC_LOG_MAX_BYTES` | Largest log size |
 | `XC_VERBOSE_DIAGNOSTICS` | Detailed log |
 | `XC_LOG_FILE` | Log file |

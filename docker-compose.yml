@@ -21,7 +21,7 @@ services:
       PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
       PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
-      PAGE_ON_PLAYLIST_PORTS: "true" # Goes with the ports below: the page is also on every provider's /dashboard
+      PAGE_ON_PLAYLIST_PORTS: "true" # Goes with the ports below: the page is also on every provider's own port
 
       # XCstream's own settings, all optional. Each one is explained in .env; left out, XCstream
       # uses what you saved in its Setup. With a provider's number at the end (XC_AVAILABLE_TUNERS_2)
@@ -42,7 +42,6 @@ services:
       XC_BUFFER_DIR: "${XC_BUFFER_DIR:-}" # Buffer folder
       XC_FFMPEG_PATH: "${XC_FFMPEG_PATH:-}" # Your own FFmpeg
       XC_FFPROBE_PATH: "${XC_FFPROBE_PATH:-}" # Your own ffprobe
-      XC_WEB_REFRESH_SECS: "${XC_WEB_REFRESH_SECS:-}" # Dashboard refresh
       XC_LOG_MAX_BYTES: "${XC_LOG_MAX_BYTES:-}" # Largest log size
       XC_VERBOSE_DIAGNOSTICS: "${XC_VERBOSE_DIAGNOSTICS:-}" # Detailed log
       XC_LOG_FILE: "${XC_LOG_FILE:-}" # Log file
@@ -57,8 +56,8 @@ services:
       # Your providers' ports: 40 slots of two, filled from .env. A slot left out of .env opens nothing
       # new (it falls back to provider 1's ports, which are already open).
       # Channels go straight to XCstream. The playlist port goes to 300 (30002, 30003... for the next
-      # ones) in the container, which puts the page's tabs on XCstream's /dashboard and passes
-      # everything else on to XCstream.
+      # ones) in the container, which shows the page to a browser and passes everything else on to
+      # XCstream.
       - "${STREAM_PORT_1:-5004}:${STREAM_PORT_1:-5004}"
       - "${PLAYLIST_PORT_1:-5005}:300"
       - "${STREAM_PORT_2:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_2:-${STREAM_PORT_1:-5004}}"
