@@ -25,7 +25,7 @@ credit for XCstream goes to him; please read
 
 - **As many providers as you have, up to 40.** XCstream handles one provider. This container downloads it once and runs a separate copy for each of yours, with its own settings, log, tuners and ports.
 - **XCstream is not changed in any way.** Your players connect straight to XCstream's own ports. Nothing in this container sits between them, so what you watch is exactly what XCstream sends.
-- **Its terminal in your browser.** One page has a tab for each provider with XCstream's own Live screen and Setup. The page is separate from XCstream: if it stops, your channels keep playing.
+- **Its terminal in your browser.** One page has a tab for each provider with XCstream's own Live screen, Setup and dashboard. The page is separate from XCstream: if it stops, your channels keep playing.
 - **Always the newest XCstream.** It is not in the image. At every start the container checks [XCstream's releases](https://github.com/Xboxilla/XCstream/releases); a newer one is downloaded, checked against the release's `SHA256SUMS`, and tried once before it is put in place. If GitHub can't be reached, the installed copy starts.
 - **For Intel, AMD and ARM.** The container picks XCstream's own package for the machine it runs on.
 
@@ -301,6 +301,15 @@ UI_PORT=7681
 # PART 4: optional
 # #####################################################################################################
 
+# ----- XC_EPG_PARSE_DEADLINE -------------------------------------------------------------------------
+# How many seconds XCstream may take to read a guide. This is XCstream's own setting, and its default
+# is 30. A very large guide needs more: one of 200 MB took about two and a half minutes, and about
+# 3.5 GB of memory while it was read. If XCstream says "Request timed out" for your guide, remove the #
+# at the start of the last line. It applies to every provider.
+# Default: 30
+#XC_EPG_PARSE_DEADLINE=600
+
+
 # ----- IMAGE_TAG -------------------------------------------------------------------------------------
 # Which build of this Docker image to pull. This is not XCstream's version: the newest XCstream is
 # installed every time the container starts.
@@ -335,8 +344,8 @@ another one; see [Choosing ports](#choosing-ports). If it says
 **5. Open the page** at `http://<HOST_IP>:7681`.
 
 **6. Set up each provider.** Press **Set up**. XCstream asks where your
-channels come from, checks your answers, saves them and starts. The provider
-turns green when it is running.
+channels come from, checks your answers and saves them. It then starts by
+itself, and the provider turns green.
 
 **7. Add it to your player.** Copy the provider's **Playlist** link, and its
 **Guide** link if you gave XCstream a guide, from the Providers page.
@@ -380,7 +389,7 @@ them switches between XCstream's screens:
 | **Live** | XCstream's live screen: tuners, channels, recoveries, recent events. |
 | **Setup** | Every XCstream setting. Save with **S**, then **Enter**; leaving without saving discards changes. |
 | **Copy playlist link** | The link to give your player. |
-| **Dashboard** | XCstream's own web dashboard, in a new tab. XCstream runs it only while the Live screen is up. |
+| **Dashboard** | XCstream's own web dashboard. XCstream runs it only while it is live, not in Setup. |
 
 Inside a screen, use the keyboard exactly as XCstream asks. **Ctrl+C** on
 the live screen stops that XCstream; it starts again by itself after a few
@@ -445,6 +454,7 @@ These go in `.env`. After a change, run `docker compose up -d`.
 | `PUID` / `PGID` | `1000` / `1000` | The user and group XCstream runs as, which own the data folder. The usual values are listed in `example.env`. |
 | `TZ` | `UTC` | Time zone for XCstream's log. |
 | `DATA_DIR` | `./data` | The folder that holds everything XCstream keeps. |
+| `XC_EPG_PARSE_DEADLINE` | `30` | Seconds XCstream may take to read a guide. Raise it for a very large one. |
 | `IMAGE_TAG` | `latest` | Which build of this image to pull. Dated tags (`YYYY.MM.DD-N`) stay on one build. |
 
 XCstream's own settings are set in XCstream (the **Setup** button) and kept

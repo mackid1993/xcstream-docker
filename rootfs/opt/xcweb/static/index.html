@@ -43,6 +43,7 @@
   #bar .hint { color: var(--muted); margin-left: 10px; }
   #bar .right { margin-left: auto; display: flex; align-items: center; gap: 4px; }
   #terms { flex: 1; min-height: 0; position: relative; }
+  #board { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); }
   .term { position: absolute; inset: 12px 14px 8px; visibility: hidden; }
   .term.on { visibility: visible; }
   .term .xterm-viewport { scrollbar-color: #3a464d transparent; scrollbar-width: thin; }
@@ -93,10 +94,12 @@
 <div id="bar" hidden>
   <button class="plain" data-mode="live">Live</button>
   <button class="plain" data-mode="setup">Setup</button>
+  <button class="plain" id="dash">Dashboard</button>
   <span class="hint" id="hint"></span>
-  <span class="right"><button class="plain" id="copypl">Copy playlist link</button><a class="plain" id="dash" target="_blank" rel="noopener">Dashboard</a></span>
+  <span class="right"><button class="plain" id="copypl">Copy playlist link</button></span>
 </div>
 <div id="terms" hidden></div>
+<iframe id="board" title="XCstream dashboard" hidden></iframe>
 
 <script src="/xterm.js"></script>
 <script src="/addon-fit.js"></script>
@@ -112,7 +115,7 @@
     starting: "Starting\u2026",
   };
   const STATES = { live: "Set up and running", setup: "Set up. Settings are open", initial: "Not set up yet", starting: "Starting\u2026", asking: "Needs your attention", error: "Not started" };
-  let provs = [], host = "", open = null;   // open: provider number, or 0 for the front page
+  let provs = [], host = "", board = false, open = null;   // open: provider number, or 0 for the front page
   const cur = () => provs.find((p) => p.n === open);
   // XCstream's own port, at the address players use.
   const link = (p, file) => `http://${host || location.hostname}:${p.port}/${file}`;
@@ -153,25 +156,30 @@
     term.onResize(() => send(size()));
     return t;
   }
-  new ResizeObserver(() => { if (open && terms[open]) terms[open].fit.fit(); }).observe($("terms"));
+  new ResizeObserver(() => { if (open && !board && terms[open]) terms[open].fit.fit(); }).observe($("terms"));
 
   // ---- tabs ----
   function show(n, keep) {
     if (n && !provs.some((p) => p.n === n && !p.error)) n = 0;
     open = n;
     $("home").hidden = n !== 0;
-    $("bar").hidden = $("terms").hidden = n === 0;
+    $("bar").hidden = n === 0;
+    $("terms").hidden = n === 0 || board;
+    // The dashboard keeps asking for news, so it is only loaded while it is shown.
+    const src = n && board ? `/dashboard/${n}/` : "about:blank";
+    $("board").hidden = !(n && board);
+    if ($("board").dataset.src !== src) { $("board").dataset.src = src; $("board").src = src; }
     if (n) {
       const t = terminal(n);
       Object.values(terms).forEach((x) => x.el.classList.toggle("on", x === t));
-      t.fit.fit();
-      t.term.focus();
+      if (!board) { t.fit.fit(); t.term.focus(); }
     } else fillHome();
-    if (!keep) history.replaceState(null, "", n ? "#" + n : "#providers");
+    if (!keep) history.replaceState(null, "", n ? "#" + n + (board ? "-dashboard" : "") : "#providers");
     draw();
   }
   $("logo").addEventListener("click", () => show(0));
   $("tabs").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) show(+b.dataset.n); });
+  $("dash").addEventListener("click", () => { board = true; show(open); });
   $("tabs").addEventListener("keydown", (ev) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
     if (!step) return;
@@ -194,11 +202,12 @@
     const p = cur();
     document.title = p ? `${p.name} - XCstream` : "XCstream";
     if (p) {
-      document.querySelectorAll("#bar [data-mode]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mode === ({ initial: "setup", asking: "setup" }[p.mode] || p.mode)));
+      document.querySelectorAll("#bar [data-mode]").forEach((b) => b.setAttribute("aria-pressed", !board && b.dataset.mode === ({ initial: "setup", asking: "setup" }[p.mode] || p.mode)));
       // Until a provider is set up there is nothing live to show.
       document.querySelector("#bar [data-mode=live]").hidden = p.mode === "initial" && !p.redoing;
       if ($("hint").textContent !== HINTS[p.mode]) $("hint").textContent = HINTS[p.mode] || "";
-      $("dash").href = link(p, "dashboard");
+      $("hint").hidden = board;
+      $("dash").setAttribute("aria-pressed", board);
     }
     document.querySelectorAll(".prov").forEach((el) => {
       const q = provs.find((x) => x.n === +el.dataset.n);
@@ -215,6 +224,7 @@
   // ---- XCstream's own first-time setup, again ----
   async function wizard(p) {
     if (!confirm(`Run setup again for ${p.name}? It stops playing until you finish. If you leave before the end, your current settings come back.`)) return;
+    board = false;
     await post("/api/mode", { provider: p.n, mode: "initial" });
     show(p.n);
   }
@@ -230,7 +240,7 @@
         <dl class="links"><dt>Playlist</dt><dd><code></code></dd><button type="button" class="plain">Copy</button>
         <dt>Guide</dt><dd><code></code></dd><button type="button" class="plain">Copy</button></dl>`;
       el.querySelector("h2").textContent = p.name;
-      el.querySelector(".primary").addEventListener("click", () => show(p.n));
+      el.querySelector(".primary").addEventListener("click", () => { board = false; show(p.n); });
       el.querySelector(".again").addEventListener("click", () => wizard(p));
       const codes = el.querySelectorAll("code"), copies = el.querySelectorAll(".links button");
       ["playlist.m3u", "epg.xml"].forEach((f, i) => {
@@ -257,6 +267,7 @@
   // ---- XCstream's own screens ----
   document.querySelectorAll("#bar [data-mode]").forEach((b) => b.addEventListener("click", async () => {
     const p = cur(), m = b.dataset.mode;
+    if (board) { board = false; show(open); }
     if (m !== p.mode && !(p.mode === "initial" && m === "setup")) {
       if (p.mode === "setup" && !confirm("Leave Setup? Anything you haven't saved with S and Enter is lost.")) return;
       await post("/api/mode", { provider: p.n, mode: m });
@@ -283,7 +294,7 @@
       }
     });
   }
-  const fromHash = () => { const p = provs.find((x) => "#" + x.n === location.hash); return p ? p.n : 0; };
+  const fromHash = () => { const [, n, d] = location.hash.match(/^#(\d+)(-dashboard)?$/) || []; board = !!d; return +n || 0; };
   (async function begin() {
     // The terminal measures its font once, when it is made, so have it ready first.
     await document.fonts.load('14px "XC Terminal"', "\u2500a").catch(() => {});

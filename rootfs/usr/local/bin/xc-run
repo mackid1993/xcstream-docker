@@ -42,6 +42,24 @@ put_back() {
 }
 put_back
 
+# First-time setup ends on "Enter Launch XCstream" and waits there. Nobody should
+# have to know that, so once the settings are saved XCstream is started fresh with
+# them, whether or not someone pressed Enter.
+first_setup() {
+  (
+    until [ -f "$CFG" ]; do sleep 1; done
+    sleep 3   # long enough to read "Configuration saved"
+    pkill -TERM -f "^$BIN --config $CFG\$"
+    sleep 3
+    pkill -KILL -f "^$BIN --config $CFG\$"
+  ) </dev/null >/dev/null 2>&1 &
+  local watch=$!
+  "$BIN" --config "$CFG"
+  kill "$watch" 2>/dev/null
+  wait "$watch" 2>/dev/null
+  if [ -f "$CFG" ]; then clear; printf '\n  Setup is done. Starting XCstream...\n'; fi
+}
+
 while true; do
   w=$(want)
   [ "$w" = stop ] && exit 0
@@ -63,16 +81,16 @@ while true; do
         bak="$CFG.bak-$(date +%Y%m%d-%H%M%S)"
         echo "$bak" > "$CFG.redo" && mv "$CFG" "$bak"
       fi
-      # XCstream's own Initial Setup; after saving it waits for Enter and launches.
-      "$BIN" --config "$CFG"
+      first_setup
       if put_back; then
         printf '\n  Initial Setup was not finished; the previous settings are back.\n'
         sleep 2
       fi
       ;;
     *)
-      # With no config, XCstream starts its own Initial Setup here.
-      [ -f "$CFG" ] && stty -echo 2>/dev/null
+      # With no config, XCstream starts its own Initial Setup.
+      if [ ! -f "$CFG" ]; then first_setup; sleep 1; continue; fi
+      stty -echo 2>/dev/null
       "$BIN" --config "$CFG"
       rc=$?
       stty sane 2>/dev/null

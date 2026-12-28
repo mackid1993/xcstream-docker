@@ -2,12 +2,13 @@
 
 It shows each provider's terminal, switches XCstream between its Live screen and
 Setup, and lists the links for players. The links go to XCstream's own ports; no
-playlist, guide or video ever passes through here. Restarting this page does not
-affect XCstream."""
-import os, socket, struct, threading
+playlist, guide or video ever passes through here. Only XCstream's dashboard is
+fetched, to show it inside this page. Restarting this page does not affect
+XCstream."""
+import http.client, os, re, socket, struct, threading
 from urllib.parse import urlsplit
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory
 from flask_sock import Sock
 from simple_websocket import ConnectionClosed
 
@@ -83,6 +84,38 @@ def mode():
         return jsonify(error="bad request"), 400
     p.switch(d["mode"])
     return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- dashboard
+WAITING = """<!doctype html><html lang=en><meta charset=utf-8><meta http-equiv=refresh content=2>
+<style>html{background:#0a0d0f;color:#93a4ac;font:15px/1.5 system-ui,sans-serif}body{margin:48px 24px}</style>
+<p>The dashboard appears here as soon as XCstream is running."""
+
+
+@app.get("/dashboard/<int:n>/")
+@app.get("/dashboard/<int:n>/<path:rest>")
+def dashboard(n, rest="dashboard"):
+    """XCstream's own dashboard, so it can sit under this page's tabs. XCstream
+    doesn't let other pages frame it, and its links assume it is alone on its
+    port; only those two things are changed. Players never come through here."""
+    p = next((p for p in PROVIDERS if p.n == n and not p.error), None)
+    if not p or not (rest == "dashboard" or rest.startswith("api/")):
+        return jsonify(error="not found"), 404
+    up = http.client.HTTPConnection("127.0.0.1", p.ports()[1], timeout=10)
+    try:
+        up.request("GET", "/" + rest)
+        r = up.getresponse()
+        content = r.read()
+    except (OSError, http.client.HTTPException):
+        return (WAITING, 503) if rest == "dashboard" else (jsonify(error="not running"), 503)
+    finally:
+        up.close()
+    if rest == "dashboard":
+        content = re.sub(rb"""(["'`])/(?=api/)""", lambda m: m[1] + b"/dashboard/%d/" % n, content)
+    out = Response(content, r.status, content_type=r.getheader("Content-Type"))
+    if policy := r.getheader("Content-Security-Policy"):
+        out.headers["Content-Security-Policy"] = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+    return out
 
 
 # Every open terminal holds one of Gunicorn's threads (500, see xc-entrypoint).
