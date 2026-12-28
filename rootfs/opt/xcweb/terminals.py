@@ -87,7 +87,8 @@ class Terminal:
         while True:
             self._read()
             _, status = os.waitpid(self.pid, 0)
-            os.close(self.fd)
+            fd, self.fd = self.fd, -1   # keys typed from here on go nowhere
+            os.close(fd)
             if self.p.wanted() == "stop":
                 return
             print(f"[xcstream] {self.p.name}: terminal ended ({status}); starting it again", flush=True)

@@ -45,8 +45,10 @@ playlist and its dashboard, and can play its channels.
 
 ## Install
 
-You need Docker with Docker Compose v2
-([install Docker](https://docs.docker.com/engine/install/)).
+You need Docker with Docker Compose 2.24.2 or newer
+([install Docker](https://docs.docker.com/engine/install/)). To see which one
+you have, run `docker compose version`. An older one stops with
+`ports array items must be unique`.
 
 **1. Make a folder** named `xcstream` on the machine that runs Docker.
 
@@ -195,8 +197,8 @@ services:
 #      Set up on each provider.
 #
 # This is the only file you edit; docker-compose.yml stays as it is.
-# Put each value right after the = sign, with no quotes and nothing after it: a # after a value
-# becomes part of the value. A line left empty uses its Default.
+# Put each value right after the = sign, without quotes. Don't use # or $ in a value.
+# A line left empty uses its Default.
 # After changing this file, run  docker compose up -d  again.
 # =====================================================================================================
 
@@ -226,6 +228,7 @@ HOST_IP=
 #   lsof -nP -iTCP -sTCP:LISTEN                   everything, on a Mac
 # If a number isn't in those lists, it is free. If you pick a taken one, docker compose up -d says
 # "port is already allocated"; change it here and run it again.
+# "invalid containerPort" means one of these is not a number from 1 to 65535.
 #
 # To add a provider, add the next three lines and run  docker compose up -d  again. To remove one,
 # delete its three lines; its settings are kept in case you add it back under the same number.
@@ -322,8 +325,9 @@ IMAGE_TAG=latest
 docker compose up -d
 ```
 
-If it says a port is already allocated, something else is using it. Pick
-another one; see [Choosing ports](#choosing-ports).
+If it says `port is already allocated`, something else is using that port. Pick
+another one; see [Choosing ports](#choosing-ports). If it says
+`invalid containerPort`, one of your ports is not a number from 1 to 65535.
 
 **5. Open the page** at `http://<HOST_IP>:7681`.
 
@@ -414,8 +418,8 @@ data/
 XCstream's log also appears in `docker logs xcstream`, with the provider's
 number in front.
 
-**Coming from an earlier version of this image?** Your old compose file keeps
-working. Your settings and log stay where they are and are provider 1; only
+**Coming from an earlier version of this image?** A compose file that opens ports
+5004 and 5005 keeps working. Your settings and log stay where they are and are provider 1; only
 the program moves to `program/`. To add more providers, switch to the two
 files above.
 

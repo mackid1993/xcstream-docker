@@ -31,7 +31,7 @@ def gate():
     if request.path == "/ws":
         # A browser says which page is connecting. Only this one may.
         origin = request.headers.get("Origin")
-        if origin and urlsplit(origin).netloc not in (request.headers.get("Host"), request.headers.get("X-Forwarded-Host")):
+        if origin and urlsplit(origin).netloc != request.headers.get("Host"):
             return jsonify(error="not from this page"), 403
     if request.method == "POST" and not request.is_json:
         return jsonify(error="bad request"), 400   # only our own page's fetch() calls, never a cross-site form
@@ -85,8 +85,21 @@ def mode():
     return jsonify(ok=True)
 
 
+# Every open terminal holds one of Gunicorn's threads (500, see xc-entrypoint).
+# Stop short of that, so the page and its health check always have some left.
+room = threading.BoundedSemaphore(450)
+
+
 @sock.route("/ws")
 def terminal(ws):
+    if room.acquire(blocking=False):
+        try:
+            show(ws)
+        finally:
+            room.release()
+
+
+def show(ws):
     p = next((p for p in PROVIDERS if str(p.n) == request.args.get("provider") and not p.error), None)
     if not p:
         return

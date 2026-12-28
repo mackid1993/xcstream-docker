@@ -87,10 +87,11 @@ class Provider:
         # Setup and first-time setup ignore SIGINT and have nothing to finish,
         # so only a running XCstream gets time for its own clean shutdown.
         patience = 10 if self.mode(running(), listening()) == "live" else 2
+        # Listed before the new screen is asked for, so that one is never stopped.
+        pids = {pid for pid, argv in running() if self.cfg in argv}
         with open(os.path.join(self.run, "want.tmp"), "w") as f:
             f.write(mode + "\n")
         os.replace(os.path.join(self.run, "want.tmp"), os.path.join(self.run, "want"))
-        pids = {pid for pid, argv in running() if self.cfg in argv}
 
         def send(sig, to):
             for pid in to:
@@ -147,8 +148,9 @@ def load():
     out, used = [], {PAGE_PORT: "the page"}
     for n in range(1, MOST + 1):
         name = " ".join(os.environ.get(f"PROVIDER_{n}", "").split())
-        if not name:
+        if not name and not any(os.environ.get(f"{k}_PORT_{n}", "").strip() for k in ("STREAM", "PLAYLIST")):
             continue
+        name = name or f"Provider {n}"
         ports, error = [], ""
         for key in (f"STREAM_PORT_{n}", f"PLAYLIST_PORT_{n}"):
             v = os.environ.get(key, "").strip()

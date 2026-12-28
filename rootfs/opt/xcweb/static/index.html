@@ -267,6 +267,10 @@
   async function load() {
     const r = await fetch("/api/state", { cache: "no-store" });
     const s = await r.json();
+    // The providers changed in .env: start over with the new ones.
+    const which = JSON.stringify([s.host, s.providers.map((p) => [p.n, p.name, p.port, p.error])]);
+    if (load.which && load.which !== which) { location.reload(); return; }
+    load.which = which;
     provs = s.providers; host = s.host;
     $("image").textContent = "Docker image " + s.image;
     provs.forEach((p) => {

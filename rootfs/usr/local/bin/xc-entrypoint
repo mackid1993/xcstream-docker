@@ -87,7 +87,7 @@ MAIN=$!
 page() {
   while true; do
     as /opt/xcweb/venv/bin/gunicorn --chdir /opt/xcweb --bind "0.0.0.0:$WEB_PORT" \
-      --workers 1 --worker-class gthread --threads 100 --graceful-timeout 3 \
+      --workers 1 --worker-class gthread --threads 500 --graceful-timeout 3 \
       --worker-tmp-dir /dev/shm --no-control-socket --log-level warning app:app
     echo "[xcstream] the web page stopped; starting it again"
     sleep 2
