@@ -537,7 +537,7 @@ events. Above it are three buttons:
 
 | Button | What it does |
 |---|---|
-| **Setup** | Opens every XCstream setting. To leave, press **S**, then **Enter**. That provider's channels are off while Setup is open. |
+| **Setup** | Opens every XCstream setting. To save and leave, press **S**, then **Enter**. To leave without saving, press **Q**. That provider's channels are off while Setup is open. |
 | **Copy playlist link** | The link to give your player. |
 | **Copy guide link** | The guide, for a player that asks for it separately. The playlist already names it, and many players find it there. |
 
@@ -545,9 +545,9 @@ Inside a screen, use the keyboard exactly as XCstream asks. **Ctrl+C** on
 the live screen stops that XCstream; it starts again by itself after a few
 seconds, and the other providers keep going.
 
-To go through XCstream's first-time setup again, use **Run setup again** on
-the Providers page. Your settings are backed up first, and put back if you
-don't finish.
+On the Providers page, **Setup** opens the same settings. **Start over** runs
+XCstream's first-time setup from the beginning. Your settings are kept until you
+finish it; **Keep my old settings** takes you back to them.
 
 ### Links
 

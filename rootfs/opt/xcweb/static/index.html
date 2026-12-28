@@ -92,6 +92,7 @@
 
 <div id="bar" hidden>
   <button class="plain" id="setup">Setup</button>
+  <button class="plain" id="keep">Keep my old settings</button>
   <span class="hint" id="hint"></span>
   <span class="right"><button class="plain" id="copypl">Copy playlist link</button><button class="plain" id="copyepg">Copy guide link</button></span>
 </div>
@@ -105,7 +106,7 @@
   const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const HINTS = {
     live: "",
-    setup: "Now in Setup. To leave, press S, then Enter.",
+    setup: "Now in Setup. To save and leave, press S, then Enter. To leave without saving, press Q.",
     initial: "Use your keyboard to answer XCstream's questions.",
     asking: "XCstream hasn't started. Its screen below says why.",
     starting: "Starting\u2026",
@@ -204,7 +205,9 @@
     if (p) {
       // In Setup there is only text here: XCstream's own keys lead out of it.
       $("setup").hidden = p.mode === "setup" || p.mode === "initial";
-      if ($("hint").textContent !== HINTS[p.mode]) $("hint").textContent = HINTS[p.mode] || "";
+      $("keep").hidden = !p.redoing;
+      const hint = p.redoing ? "Starting over. Your old settings are safe until you finish." : HINTS[p.mode] || "";
+      if ($("hint").textContent !== hint) $("hint").textContent = hint;
     }
     document.querySelectorAll(".prov").forEach((el) => {
       const q = provs.find((x) => x.n === +el.dataset.n);
@@ -212,15 +215,24 @@
       el.toggleAttribute("data-asking", q.mode === "asking" || q.mode === "error");
       el.querySelector(".links").hidden = !!q.error || (q.mode === "initial" && !q.redoing);
       el.querySelector(".acts").hidden = !!q.error;
-      el.querySelector(".again").hidden = q.mode === "initial";
-      el.querySelector(".state").textContent = q.error ? `Not started. ${q.error}` : q.redoing ? "Setup isn't finished" : STATES[q.mode];
-      el.querySelector(".primary").textContent = q.redoing ? "Continue setup" : q.mode === "initial" ? "Set up" : "Open";
+      el.querySelector(".again").hidden = el.querySelector(".settings").hidden = q.mode === "initial";
+      el.querySelector(".keep").hidden = !q.redoing;
+      el.querySelector(".state").textContent = q.error ? `Not started. ${q.error}` : q.redoing ? "Starting over. Your old settings are safe" : STATES[q.mode];
+      el.querySelector(".primary").textContent = q.redoing ? "Continue" : q.mode === "initial" ? "Set up" : "Open";
     });
   }
 
-  // ---- XCstream's own first-time setup, again ----
+  // ---- XCstream's own screens ----
+  // Its settings menu, with what is set now.
+  async function setup(p) {
+    if (p.mode !== "setup") await post("/xc/api/mode", { provider: p.n, mode: "setup" });
+    go(p.n);
+  }
+  // Out of a setup that was started over: xc-run puts the settings from before back.
+  const keep = (p) => post("/xc/api/mode", { provider: p.n, mode: "live" });
+  // Its first-time setup, from the beginning.
   async function wizard(p) {
-    if (!confirm(`Run setup again for ${p.name}? It stops playing until you finish. If you leave before the end, your current settings come back.`)) return;
+    if (!confirm(`Start over with ${p.name}?\n\nThis runs first-time setup from the beginning, and its channels stop until you finish. To only change a setting, use Setup instead.\n\nYou can go back to your current settings at any point before the end.`)) return;
     await post("/xc/api/mode", { provider: p.n, mode: "initial" });
     go(p.n);
   }
@@ -232,12 +244,14 @@
       el.className = "prov";
       el.dataset.n = p.n;
       el.innerHTML = `<div class="top"><h2></h2><span class="state"></span>
-        <span class="acts"><button type="button" class="plain again">Run setup again</button><button type="button" class="primary"></button></span></div>
+        <span class="acts"><button type="button" class="plain again">Start over</button><button type="button" class="plain settings">Setup</button><button type="button" class="plain keep">Keep my old settings</button><button type="button" class="primary"></button></span></div>
         <dl class="links"><dt>Playlist</dt><dd><code></code></dd><button type="button" class="plain">Copy</button>
         <dt>Guide</dt><dd><code></code></dd><button type="button" class="plain">Copy</button></dl>`;
       el.querySelector("h2").textContent = p.name;
       el.querySelector(".primary").addEventListener("click", () => go(p.n));
       el.querySelector(".again").addEventListener("click", () => wizard(p));
+      el.querySelector(".settings").addEventListener("click", () => setup(provs.find((x) => x.n === p.n)));
+      el.querySelector(".keep").addEventListener("click", () => keep(p));
       const codes = el.querySelectorAll("code"), copies = el.querySelectorAll(".links button");
       ["playlist.m3u", "epg.xml"].forEach((f, i) => {
         codes[i].textContent = link(p, f);
@@ -262,10 +276,8 @@
   $("copyepg").addEventListener("click", () => copy(link(cur(), "epg.xml"), $("copyepg")));
 
   // ---- XCstream's own screens ----
-  $("setup").addEventListener("click", async () => {
-    await post("/xc/api/mode", { provider: open, mode: "setup" });
-    terms[open].term.focus();
-  });
+  $("setup").addEventListener("click", () => setup(cur()));
+  $("keep").addEventListener("click", () => { keep(cur()); terms[open].term.focus(); });
 
   async function load() {
     const r = await fetch("/xc/api/state", { cache: "no-store" });
