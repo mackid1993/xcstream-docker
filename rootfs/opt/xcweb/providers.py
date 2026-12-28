@@ -3,7 +3,7 @@
 Each provider is one XCstream with its own settings, home folder and two ports:
 one for streams, one for its playlist, guide and dashboard. Players connect to
 those ports directly; nothing here is ever between XCstream and a player."""
-import json, os, signal, threading, time
+import json, os, re, signal, threading, time
 
 DATA = os.environ.get("XC_DATA", "/data")
 RUN = os.environ.get("XC_RUN", "/run/xc")
@@ -11,18 +11,26 @@ PROGRAM = os.environ.get("XC_INSTALL", "/data/program")
 HOST_IP = os.environ.get("HOST_IP", "").strip()
 PAGE_PORT = int(os.environ.get("WEB_PORT", "7681"))
 MOST = 40
+# Folder names that are taken, or that Windows refuses (the folder may be shared).
+NOT_A_FOLDER = {"program", "home", "providers", "con", "prn", "aux", "nul"} | {f"{d}{i}" for d in ("com", "lpt") for i in range(10)}
+
+
+def folder(n, name):
+    """The provider's folder: its name with everything but A-Z, a-z and 0-9
+    removed, so it is safe in Linux, in Windows and in every script here."""
+    safe = re.sub(r"[^A-Za-z0-9]", "", name)[:60]
+    return f"Provider{n}" if not safe or safe.lower() in NOT_A_FOLDER else safe
 
 
 class Provider:
-    """Provider 1 lives where a single-provider install always has; the others
-    have a folder each under providers/."""
+    """Everything a provider has is in one folder named after it: its settings,
+    its log and the home folder its XCstream runs with."""
 
-    def __init__(self, n, name, stream=None, playlist=None, error=""):
+    def __init__(self, n, name, stream=None, playlist=None, error="", home=None):
         self.n, self.name, self.error = n, name, error
         self.fixed = (stream, playlist) if stream else None
-        base = os.path.join(DATA, "providers", str(n))
-        self.dir = os.path.join(DATA, "XCstream") if n == 1 else base
-        self.home = os.path.join(DATA, "home") if n == 1 else os.path.join(base, "home")
+        self.dir = os.path.join(DATA, folder(n, name))
+        self.home = home or os.path.join(self.dir, "home")
         self.cfg = os.path.join(self.dir, "XCstream.json")
         self.run = os.path.join(RUN, str(n))
         self.socket = os.path.join(self.run, "terminal.sock")
@@ -145,13 +153,17 @@ def listening():
 
 
 def load():
-    out, used = [], {PAGE_PORT: "the page"}
+    out, used, folders = [], {PAGE_PORT: "the page"}, {}
     for n in range(1, MOST + 1):
         name = " ".join(os.environ.get(f"PROVIDER_{n}", "").split())
         if not name and not any(os.environ.get(f"{k}_PORT_{n}", "").strip() for k in ("STREAM", "PLAYLIST")):
             continue
         name = name or f"Provider {n}"
         ports, error = [], ""
+        where = folder(n, name)
+        if where.lower() in folders:
+            error = f"PROVIDER_{n} and PROVIDER_{folders[where.lower()]} would both use the folder {where}. Give one of them another name."
+        folders.setdefault(where.lower(), n)
         for key in (f"STREAM_PORT_{n}", f"PLAYLIST_PORT_{n}"):
             v = os.environ.get(key, "").strip()
             if not v:
@@ -165,16 +177,16 @@ def load():
                 ports.append(int(v))
         out.append(Provider(n, name, error=error) if error else Provider(n, name, *ports))
     # Without any PROVIDER_n (a compose file from an earlier version of this
-    # image): one XCstream, on the ports its own Setup says.
-    return out or [Provider(1, "XCstream")]
+    # image): one XCstream, on the ports its own Setup says, in the folders it had.
+    return out or [Provider(1, "XCstream", home=os.path.join(DATA, "home"))]
 
 
 PROVIDERS = load()
 
-if __name__ == "__main__":  # for xc-entrypoint: "<number> <folder>" per provider to run; problems on stderr
+if __name__ == "__main__":  # for xc-entrypoint: "<number> <folder> <home>" per provider to run; problems on stderr
     import sys
     for p in PROVIDERS:
         if p.error:
             print(f"[xcstream] {p.name} is not started: {p.error}", file=sys.stderr)
         else:
-            print(p.n, p.dir)
+            print(p.n, p.dir, p.home)

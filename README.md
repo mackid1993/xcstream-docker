@@ -217,7 +217,8 @@ HOST_IP=
 
 # ----- Your providers --------------------------------------------------------------------------------
 # Three lines for each provider, with the same number at the end:
-#   PROVIDER_1       its name. Call it anything you like.
+#   PROVIDER_1       its name. The page shows it, and the provider's folder in DATA_DIR is named after
+#                    it: letters and numbers only, so "My provider" becomes MyProvider.
 #   STREAM_PORT_1    the port its channels play from.
 #   PLAYLIST_PORT_1  the port its playlist, guide and dashboard are on.
 #
@@ -231,7 +232,9 @@ HOST_IP=
 # "invalid containerPort" means one of these is not a number from 1 to 65535.
 #
 # To add a provider, add the next three lines and run  docker compose up -d  again. To remove one,
-# delete its three lines; its settings are kept in case you add it back under the same number.
+# delete its three lines; its folder stays, so adding it back under the same name brings it back.
+# To rename one, run  docker compose down , rename its folder to match, change PROVIDER_n, and run
+# docker compose up -d .
 # There is room for 40.
 PROVIDER_1=My provider
 STREAM_PORT_1=5004
@@ -407,21 +410,26 @@ Everything is kept in `./data` beside the compose file:
 
 ```
 data/
-├── program/           # XCstream itself, one copy for every provider
-├── XCstream/          # provider 1: XCstream.json (settings) and XCstream.log
-├── home/              # provider 1: the home folder its XCstream runs with
-└── providers/
-    ├── 2/             # provider 2: XCstream.json, XCstream.log and home/
-    └── 3/             # provider 3, and so on
+├── program/              # XCstream itself, one copy for every provider
+├── MyProvider/           # one folder for each provider, named after it
+│   ├── XCstream.json     # its settings
+│   ├── XCstream.log      # its log
+│   └── home/             # the home folder its XCstream runs with
+└── MyOtherProvider/
 ```
+
+A folder's name is the provider's name with only its letters and numbers, so
+"My provider" is in `MyProvider`. To rename a provider, run
+`docker compose down`, rename its folder to match, change its name in `.env`,
+and run `docker compose up -d`.
 
 XCstream's log also appears in `docker logs xcstream`, with the provider's
 number in front.
 
 **Coming from an earlier version of this image?** A compose file that opens ports
-5004 and 5005 keeps working. Your settings and log stay where they are and are provider 1; only
-the program moves to `program/`. To add more providers, switch to the two
-files above.
+5004 and 5005 keeps working, with your settings where they are. If you switch to
+the two files above, each provider starts with a new folder. Set it up again, or
+stop the container and move your old `XCstream/XCstream.json` into it.
 
 ## Settings for the container
 

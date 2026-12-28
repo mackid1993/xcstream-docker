@@ -18,11 +18,11 @@ else
 fi
 mine() { mkdir -p "$@" && { [ "$PUID" = 0 ] || chown "$PUID:$PGID" "$@"; }; }
 
-mine "$XC_DATA" "$XC_DATA/XCstream" "$XC_DATA/home" "$XC_RUN"
-RUNNING=$(python3 -I /opt/xcweb/providers.py) || exit 1   # "<number> <folder>" of every provider to run
-while read -r n dir; do
+mine "$XC_DATA" "$XC_RUN"
+RUNNING=$(python3 -I /opt/xcweb/providers.py) || exit 1   # "<number> <folder> <home>" of every provider to run
+while read -r n dir home; do
   [ -n "$n" ] || continue
-  [ "$n" -gt 1 ] && mine "$XC_DATA/providers" "$dir" "$dir/home"
+  mine "$dir" "$home"
   mine "$XC_RUN/$n"
   echo live > "$XC_RUN/$n/want"
   [ "$PUID" = 0 ] || chown "$PUID:$PGID" "$XC_RUN/$n/want"
@@ -31,8 +31,8 @@ done <<< "$RUNNING"
 
 # After a change of PUID or PGID, hand over what an earlier start left behind.
 if [ "$PUID" != 0 ]; then
-  for f in program XCstream home providers; do
-    [ -e "$XC_DATA/$f" ] && find "$XC_DATA/$f" \( ! -uid "$PUID" -o ! -gid "$PGID" \) -exec chown -h "$PUID:$PGID" {} +
+  for f in "$XC_INSTALL" $(cut -d' ' -f2,3 <<< "$RUNNING"); do
+    [ -e "$f" ] && find "$f" \( ! -uid "$PUID" -o ! -gid "$PGID" \) -exec chown -h "$PUID:$PGID" {} +
   done
 fi
 
@@ -96,7 +96,7 @@ page() {
 page &
 
 # XCstream writes its own log; mirror each one to `docker logs`.
-while read -r n dir; do
+while read -r n dir home; do
   [ -n "$n" ] || continue
   log=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("log_file") or "")' "$dir/XCstream.json" 2>/dev/null)
   tail -n 0 -F "${log:-$dir/XCstream.log}" 2>/dev/null | sed -u "s/^/[$n] /" &
@@ -112,7 +112,7 @@ stop() {
     pgrep -f "$running" >/dev/null || break
     if [ "$i" = 5 ]; then   # Setup and first-time setup ignore SIGINT and have nothing to finish
       pkill -TERM -f "^$XC_INSTALL/.* --setup --config $XC_DATA/"
-      while read -r n dir; do
+      while read -r n dir home; do
         [ -n "$n" ] && [ ! -f "$dir/XCstream.json" ] && pkill -TERM -f "^$XC_INSTALL/.* --config $dir/"
       done <<< "$RUNNING"
     fi
