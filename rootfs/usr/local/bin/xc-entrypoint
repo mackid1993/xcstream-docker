@@ -1,0 +1,86 @@
+#!/bin/bash
+# Container start: install or update XCstream once, then run one per provider and
+# serve them all on WEB_PORT.
+set -u
+export XC_DATA=/data
+export XC_INSTALL=$XC_DATA/program
+export XC_RUN=/run/xc
+export TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8
+WEB_PORT=${WEB_PORT:-7681}
+PUID=${PUID:-0}
+PGID=${PGID:-0}
+PROVIDERS=${PROVIDERS:-1}
+if ! [[ $PROVIDERS =~ ^[1-9]$ ]]; then
+  echo "[xcstream] PROVIDERS is \"$PROVIDERS\"; it must be a number from 1 to 9"
+  sleep 30; exit 1
+fi
+export PROVIDERS
+
+if [ "$PUID" != 0 ]; then
+  as() { setpriv --reuid="$PUID" --regid="$PGID" --clear-groups -- "$@"; }
+else
+  as() { "$@"; }
+fi
+mine() { mkdir -p "$@" && { [ "$PUID" = 0 ] || chown "$PUID:$PGID" "$@"; }; }
+
+mine "$XC_DATA" "$XC_DATA/XCstream" "$XC_DATA/home" "$XC_RUN"
+[ "$PROVIDERS" -gt 1 ] && mine "$XC_DATA/providers"
+for n in $(seq "$PROVIDERS"); do
+  [ "$n" -gt 1 ] && mine "$XC_DATA/providers/$n" "$XC_DATA/providers/$n/home"
+  mine "$XC_RUN/$n"
+  echo live > "$XC_RUN/$n/want"
+  [ "$PUID" = 0 ] || chown "$PUID:$PGID" "$XC_RUN/$n/want"
+done
+
+# The newest XCstream, once, before any of them starts. Its folder belongs to
+# the user XCstream runs as, so XCstream's own updater can work there too.
+if [ -d "$XC_INSTALL" ] && [ "$(stat -c %u:%g "$XC_INSTALL")" != "$PUID:$PGID" ]; then chown -R "$PUID:$PGID" "$XC_INSTALL"; fi
+XC_BIN=$(as /usr/local/bin/xc-update) || { echo "[xcstream] XCstream could not be installed; retrying in 60 s"; sleep 60; exit 1; }
+export XC_BIN
+echo "[xcstream] program:   $XC_BIN"
+echo "[xcstream] providers: $PROVIDERS"
+
+# Images before December 2026 kept the program beside XCstream.json. Remove
+# exactly the files that updater recorded as its own; settings and logs stay.
+OLD=$XC_DATA/XCstream/.xcstream-install.json
+if [ -f "$OLD" ]; then
+  python3 -I - "$OLD" <<'P' && echo "[xcstream] moved the program to $XC_INSTALL; your settings stay in $XC_DATA/XCstream"
+import json, os, shutil, sys
+base = os.path.dirname(sys.argv[1])
+for n in json.load(open(sys.argv[1])).get("files", []):
+    p = os.path.join(base, n)
+    if n != os.path.basename(n) or n in ("", ".", "..") or n.startswith("XCstream.json") or n == "XCstream.log":
+        continue
+    shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.path.lexists(p) and os.remove(p)
+os.remove(sys.argv[1])
+P
+fi
+
+# The web server runs every XCstream (through xc-run), each in its own terminal.
+WEB_PORT=$WEB_PORT as python3 -I /opt/xcweb/server.py &
+WEB_PID=$!
+
+# XCstream writes its own log; mirror each one to `docker logs`.
+for n in $(seq "$PROVIDERS"); do
+  dir=$XC_DATA/XCstream; [ "$n" -gt 1 ] && dir=$XC_DATA/providers/$n
+  log=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("log_file") or "")' "$dir/XCstream.json" 2>/dev/null)
+  tag=""; [ "$PROVIDERS" -gt 1 ] && tag="[$n] "
+  tail -n 0 -F "${log:-$dir/XCstream.log}" 2>/dev/null | sed -u "s/^/$tag/" &
+done
+
+stop() {
+  echo "[xcstream] stopping XCstream"
+  for n in $(seq "$PROVIDERS"); do echo stop > "$XC_RUN/$n/want"; done
+  # Matched by its settings file, whichever version of the program is running.
+  local running="^$XC_INSTALL/.* --config $XC_DATA/"
+  pkill -INT -f "$running" 2>/dev/null
+  for _ in $(seq 1 50); do pgrep -f "$running" >/dev/null || break; sleep 0.5; done
+  pkill -KILL -f "$running" 2>/dev/null
+  kill "$WEB_PID" 2>/dev/null
+  exit 0
+}
+trap stop TERM INT
+
+while kill -0 "$WEB_PID" 2>/dev/null; do sleep 2 & wait $!; done
+echo "[xcstream] web page stopped"
+exit 1

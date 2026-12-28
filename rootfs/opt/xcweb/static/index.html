@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XCstream</title>
+<meta name="theme-color" content="#171d21">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/xterm.css">
+<style>
+  @font-face { font-family: "XC Terminal"; src: url(/terminal.ttf) format("truetype"); }
+  /* Everything sits on the terminal's own black, so the page and XCstream read
+     as one screen. The accent is the teal in XCstream's logo. */
+  :root { color-scheme: dark; --bg: #0a0d0f; --bar: #171d21; --raise: #232c31; --line: #2a343a; --text: #e4ebee; --muted: #93a4ac;
+    --teal: #1fb4d6; --good: #4ade80; --bad: #ff8a80; --mono: Menlo, "SF Mono", "DejaVu Sans Mono", "Cascadia Mono", Consolas, monospace; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+  header { display: flex; align-items: stretch; gap: 26px; padding: 0 18px; min-height: 58px; flex: none; background: var(--bar); }
+  header .logo { display: flex; align-items: center; flex: none; background: none; border: 0; padding: 0; cursor: pointer; }
+  header .logo img { display: block; height: 30px; width: 168px; }
+  #tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; align-items: flex-end; }
+  /* The open tab is the same black as the screen under it. */
+  #tabs button { background: none; border: 0; border-radius: 8px 8px 0 0; padding: 0 18px; height: 44px; cursor: pointer; white-space: nowrap; color: var(--muted); }
+  #tabs button:hover { color: var(--text); background: var(--raise); }
+  #tabs button[aria-selected=true] { color: #fff; font-weight: 600; background: var(--bg); }
+  #tabs button:focus-visible { outline-offset: -3px; }
+  #acct { display: flex; align-items: center; gap: 4px; margin-left: auto; white-space: nowrap; font-size: 14px; }
+  #acct .who { color: var(--muted); margin-right: 6px; }
+
+  .plain { background: none; border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; color: var(--muted); text-decoration: none; }
+  .plain:hover { background: var(--raise); color: var(--text); }
+  .plain[aria-pressed=true] { background: var(--raise); color: #fff; }
+  .primary { background: var(--teal); color: #04161b; font-weight: 600; border: 0; border-radius: 6px; padding: 9px 20px; cursor: pointer; }
+  .second { background: var(--raise); border: 0; border-radius: 6px; padding: 9px 20px; cursor: pointer; }
+  .second:hover { background: #303b41; }
+  .primary:hover { background: #4cc7e3; }
+
+  #bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 14px; flex: none; }
+  #bar .hint { color: var(--muted); margin-left: 10px; }
+  #bar .right { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+  #terms { flex: 1; min-height: 0; position: relative; }
+  .term { position: absolute; inset: 12px 14px 8px; visibility: hidden; }
+  .term.on { visibility: visible; }
+  .term .xterm-viewport { scrollbar-color: #3a464d transparent; scrollbar-width: thin; }
+
+  #home { flex: 1; overflow: auto; padding: 48px 24px 72px; }
+  #home > div { max-width: 820px; margin: 0 auto; }
+  #home h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; font-weight: 650; }
+  #home .lead { color: var(--muted); margin: 0 0 30px; max-width: 60ch; }
+  .prov { border-top: 1px solid var(--line); padding: 26px 0 30px; }
+  .prov .top { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .prov .state { color: var(--muted); }
+  .prov[data-ready] .state { color: var(--good); font-weight: 600; }
+  .prov[data-asking] .state { color: #ffc861; font-weight: 600; }
+  .prov .top .acts { margin-left: auto; display: flex; gap: 6px; }
+  input.name, dialog input { padding: 9px 12px; border: 1px solid #45535b; border-radius: 6px; background: var(--bar); }
+  input.name:hover, dialog input:hover { border-color: #5f707a; }
+  .prov input.name { font-size: 19px; font-weight: 600; width: 270px; max-width: 100%; }
+  ::placeholder { color: #82939b; opacity: 1; font-weight: 400; }
+  .links { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; margin: 18px 0 0; }
+  .links dt { color: var(--muted); }
+  .links dd { margin: 0; }
+  .links code { font: 13.5px/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
+  .err { color: var(--bad); font-size: 14px; }
+  #savebar { display: flex; align-items: center; gap: 16px; border-top: 1px solid var(--line); padding-top: 24px; }
+
+  dialog { color: var(--text); background: var(--bar); border: 1px solid var(--line); border-radius: 10px; padding: 24px; width: 380px; max-width: calc(100vw - 32px); }
+  dialog::backdrop { background: rgba(0, 0, 0, .65); }
+  dialog h2 { margin: 0 0 6px; font-size: 19px; }
+  dialog p { margin: 0 0 8px; color: var(--muted); }
+  dialog label { display: block; font-size: 14px; margin: 14px 0 5px; }
+  dialog input { width: 100%; background: var(--bg); }
+  dialog .err { min-height: 1.5em; margin-top: 8px; }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+
+  @media (max-width: 720px) {
+    header { flex-wrap: wrap; gap: 0 14px; padding: 14px 14px 0; }
+    #tabs { order: 3; width: 100%; margin-top: 10px; }
+    #bar .hint { display: none; }
+    #bar .right { margin-left: 0; }
+    #home { padding-top: 32px; }
+    .links { grid-template-columns: minmax(0, 1fr) auto; }
+    .links dt { grid-column: 1 / -1; margin-bottom: -6px; }
+    .prov .top .acts { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <button class="logo" id="logo" aria-label="All providers"><img src="/logo-dark.svg" alt="XCstream" width="168" height="30"></button>
+  <div id="tabs" role="tablist" aria-label="Providers"></div>
+  <span id="acct" hidden><span class="who" id="who"></span><button class="plain" id="chg">Change login</button><button class="plain" id="out">Sign out</button></span>
+</header>
+
+<main id="home" hidden><div>
+  <h1>Providers</h1>
+  <p class="lead">Name each provider, set it up, then give its links to your player.</p>
+  <form id="names">
+    <div id="list"></div>
+    <div id="savebar"><button class="second" id="savenames">Save names</button><span class="err" id="nerr" role="status"></span></div>
+  </form>
+</div></main>
+
+<div id="bar" hidden>
+  <button class="plain" data-mode="live">Live</button>
+  <button class="plain" data-mode="setup">Setup</button>
+  <span class="hint" id="hint"></span>
+  <span class="right"><button class="plain" id="copypl">Copy playlist link</button><a class="plain" id="dash" target="_blank" rel="noopener">Dashboard</a></span>
+</div>
+<div id="terms" hidden></div>
+
+<dialog id="dlg">
+  <form id="chgform" method="dialog">
+    <h2>Change login</h2>
+    <p>Other browsers are signed out when you save.</p>
+    <label for="cp">Current password</label><input id="cp" type="password" autocomplete="current-password" required>
+    <label for="nu">User name</label><input id="nu" autocomplete="username" required>
+    <label for="np">New password (8 characters or more)</label><input id="np" type="password" autocomplete="new-password" required>
+    <label for="nc">Confirm new password</label><input id="nc" type="password" autocomplete="new-password" required>
+    <div class="err" id="cerr" role="alert"></div>
+    <div class="row"><button type="button" class="plain" id="cancel">Cancel</button><button class="primary" id="save">Save</button></div>
+  </form>
+</dialog>
+<script src="/xterm.js"></script>
+<script src="/addon-fit.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  const HINTS = {
+    live: "",
+    setup: "Use your keyboard. Press S to save.",
+    initial: "Use your keyboard to answer XCstream's questions.",
+    asking: "XCstream can't use its saved settings and is asking for them again.",
+    starting: "Starting\u2026",
+  };
+  const STATES = { live: "Set up and running", setup: "Set up. Settings are open", initial: "Not set up yet", starting: "Starting\u2026", asking: "Needs your attention" };
+  let provs = [], key = "", open = null;   // open: provider number, or 0 for the front page
+  const cur = () => provs.find((p) => p.n === open);
+  const link = (p, file) => `${location.origin}/${p.slug}/${file}` + (key ? `?key=${encodeURIComponent(key)}` : "");
+
+  // ---- one terminal per provider, made the first time its tab is opened ----
+  const enc = new TextEncoder();
+  const terms = {};
+  function terminal(n) {
+    if (terms[n]) return terms[n];
+    const el = document.createElement("div");
+    el.className = "term";
+    $("terms").append(el);
+    const t = terms[n] = { el, mode: null };
+    const term = t.term = new Terminal({
+      fontFamily: 'Menlo, "XC Terminal", monospace',
+      fontSize: 14, scrollback: 3000, cursorBlink: false,
+      theme: { background: "#0a0d0f", foreground: "#dfe7ea", cursor: "#1fb4d6", selectionBackground: "#1b5566" },
+    });
+    const fit = t.fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open(el);
+    fit.fit();
+    let ws = null;
+    (function connect() {   // ttyd protocol
+      ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?provider=" + n, ["tty"]);
+      ws.binaryType = "arraybuffer";
+      ws.onopen = () => {
+        term.reset();
+        if (t.mode === "live") term.write("\x1b[?25l");
+        ws.send(enc.encode(JSON.stringify({ AuthToken: "", columns: term.cols, rows: term.rows })));
+      };
+      ws.onmessage = (ev) => {
+        const d = new Uint8Array(ev.data);
+        if (d[0] === 48) term.write(d.subarray(1)); // '0' = output
+      };
+      ws.onclose = () => setTimeout(connect, 1500);
+    })();
+    const send = (s) => { if (ws.readyState === 1) ws.send(enc.encode(s)); };
+    term.onData((d) => send("0" + d));
+    term.onResize(({ cols, rows }) => send("1" + JSON.stringify({ columns: cols, rows })));
+    return t;
+  }
+  new ResizeObserver(() => { if (open && terms[open]) terms[open].fit.fit(); }).observe($("terms"));
+
+  // ---- tabs ----
+  function show(n, keep) {
+    if (n && !provs.some((p) => p.n === n)) n = 0;
+    open = n;
+    $("home").hidden = n !== 0;
+    $("bar").hidden = $("terms").hidden = n === 0;
+    if (n) {
+      const t = terminal(n);
+      Object.values(terms).forEach((x) => x.el.classList.toggle("on", x === t));
+      t.fit.fit();
+      t.term.focus();
+    } else fillHome();
+    if (!keep) history.replaceState(null, "", n ? "#" + cur().slug : "#providers");
+    draw();
+  }
+  $("logo").addEventListener("click", () => show(0));
+  $("tabs").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) show(+b.dataset.n); });
+  $("tabs").addEventListener("keydown", (ev) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+    if (!step) return;
+    const all = [...$("tabs").children];
+    all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+  });
+
+  function draw() {
+    const want = [{ n: 0, name: "Providers" }, ...provs];
+    const tabs = $("tabs");
+    while (tabs.children.length < want.length) { const b = document.createElement("button"); b.setAttribute("role", "tab"); tabs.append(b); }
+    want.forEach((p, i) => {
+      const b = tabs.children[i];
+      b.dataset.n = p.n;
+      if (b.textContent !== p.name) b.textContent = p.name;
+      b.setAttribute("aria-selected", p.n === open);
+      b.tabIndex = p.n === open ? 0 : -1;
+    });
+    const p = cur();
+    document.title = p ? `${p.name} - XCstream` : "XCstream";
+    if (p) {
+      document.querySelectorAll("#bar [data-mode]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mode === ({ initial: "setup", asking: "setup" }[p.mode] || p.mode)));
+      // Until a provider is set up there is nothing live to show.
+      document.querySelector("#bar [data-mode=live]").hidden = p.mode === "initial" && !p.redoing;
+      if ($("hint").textContent !== HINTS[p.mode]) $("hint").textContent = HINTS[p.mode] || "";
+      $("dash").href = `/${p.slug}/dashboard`;
+    }
+    document.querySelectorAll(".prov").forEach((el) => {
+      const q = provs.find((x) => x.n === +el.dataset.n);
+      el.toggleAttribute("data-ready", q.mode === "live" || q.mode === "setup");
+      el.toggleAttribute("data-asking", q.mode === "asking");
+      el.querySelector(".links").hidden = q.mode === "initial" && !q.redoing;
+      el.querySelector(".again").hidden = q.mode === "initial";
+      el.querySelector(".state").textContent = q.redoing ? "Setup isn't finished" : STATES[q.mode];
+      el.querySelector(".primary").textContent = q.redoing ? "Continue setup" : q.mode === "initial" ? "Set up" : "Open";
+    });
+  }
+
+  // ---- XCstream's own first-time setup, again ----
+  async function wizard(p) {
+    if (!confirm(`Run setup again for ${p.name}? It stops playing until you finish. If you leave before the end, your current settings come back.`)) return;
+    await post("/api/mode", { provider: p.n, mode: "initial" });
+    show(p.n);
+  }
+
+  // ---- front page ----
+  function fillHome() {
+    $("nerr").textContent = "";
+    $("list").replaceChildren(...provs.map((p) => {
+      const el = document.createElement("section");
+      el.className = "prov";
+      el.dataset.n = p.n;
+      el.innerHTML = `<div class="top"><input class="name" maxlength="40" autocomplete="off"><span class="state"></span>
+        <span class="acts"><button type="button" class="plain again">Run setup again</button><button type="button" class="primary"></button></span></div>
+        <dl class="links"><dt>Playlist</dt><dd><code></code></dd><button type="button" class="plain">Copy</button>
+        <dt>Guide</dt><dd><code></code></dd><button type="button" class="plain">Copy</button></dl>`;
+      const name = el.querySelector(".name");
+      name.setAttribute("aria-label", `Name of provider ${p.n}`);
+      name.placeholder = `Provider ${p.n}`;
+      name.value = p.named ? p.name : "";
+      el.querySelector(".primary").addEventListener("click", async () => {
+        if (await saveNames()) show(p.n);   // a name typed but not saved yet comes along
+      });
+      el.querySelector(".again").addEventListener("click", () => wizard(p));
+      const codes = el.querySelectorAll("code"), copies = el.querySelectorAll(".links button");
+      ["playlist.m3u", "epg.xml"].forEach((f, i) => {
+        codes[i].textContent = link(p, f);
+        copies[i].setAttribute("aria-label", `Copy the ${i ? "guide" : "playlist"} link for ${p.name}`);
+        copies[i].addEventListener("click", () => copy(codes[i].textContent, copies[i]));
+      });
+      return el;
+    }));
+  }
+  async function saveNames() {
+    const names = {};
+    document.querySelectorAll(".prov").forEach((el) => {
+      const v = el.querySelector(".name").value.trim(), p = provs.find((x) => x.n === +el.dataset.n);
+      if (v && !(p.named && v === p.name)) names[p.n] = v;
+    });
+    if (!Object.keys(names).length) return true;
+    const r = await post("/api/names", { names });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $("nerr").textContent = d.error || "Something went wrong."; return false; }
+    await load();
+    return true;
+  }
+  $("names").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!(await saveNames())) return;
+    fillHome();
+    draw();
+    $("savenames").textContent = "Saved";
+    setTimeout(() => ($("savenames").textContent = "Save names"), 1500);
+  });
+
+  async function copy(text, btn) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {   // plain http pages don't have the clipboard API
+      const t = document.createElement("textarea");
+      t.value = text; t.style.position = "fixed"; t.style.opacity = 0;
+      document.body.append(t); t.select(); ok = document.execCommand("copy"); t.remove();
+    }
+    const was = btn.dataset.label || (btn.dataset.label = btn.textContent);
+    btn.textContent = ok ? "Copied" : "Couldn't copy";
+    setTimeout(() => (btn.textContent = was), 1500);
+  }
+  $("copypl").addEventListener("click", () => copy(link(cur(), "playlist.m3u"), $("copypl")));
+
+  // ---- XCstream's own screens ----
+  document.querySelectorAll("#bar [data-mode]").forEach((b) => b.addEventListener("click", async () => {
+    const p = cur(), m = b.dataset.mode;
+    if (m !== p.mode && !(p.mode === "initial" && m === "setup")) {
+      if (p.mode === "setup" && !confirm("Leave Setup? Anything you haven't saved with S is lost.")) return;
+      await post("/api/mode", { provider: p.n, mode: m });
+    }
+    terms[p.n].term.focus();
+  }));
+
+  async function load() {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    if (r.status === 401) { location.replace("/login"); return; }
+    const s = await r.json();
+    provs = s.providers; key = s.key;
+    provs.forEach((p) => {
+      const t = terms[p.n];
+      if (t && t.mode !== p.mode) {
+        t.mode = p.mode;
+        // XCstream hides the cursor on its live screen only when it starts;
+        // a browser that attaches later would otherwise show one.
+        t.term.write(p.mode === "live" ? "\x1b[?25l" : "\x1b[?25h");
+      }
+    });
+  }
+  const fromHash = () => { const p = provs.find((x) => "#" + x.slug === location.hash); return p ? p.n : 0; };
+  (async function begin() {
+    // The terminal measures its font once, when it is made, so have it ready first.
+    await document.fonts.load('14px "XC Terminal"', "\u2500a").catch(() => {});
+    tick();
+  })();
+  async function tick() {
+    try {
+      await load();
+      if (open === null && provs.length) {
+        // One provider: straight to its terminal, as always. More: the front page, until they have names.
+        show(location.hash ? fromHash() : provs.length === 1 || provs.every((p) => p.named) ? provs[0].n : 0, true);
+      } else draw();
+    } catch (e) {}
+    setTimeout(tick, 1000);
+  }
+  window.addEventListener("hashchange", () => show(fromHash(), true));
+
+  // ---- optional login (WEB_LOGIN=true) ----
+  fetch("/api/login-state", { cache: "no-store" }).then((r) => r.json()).then((s) => {
+    if (!s.enabled) return;
+    $("acct").hidden = false;
+    $("who").textContent = s.username || "";
+    $("nu").value = s.username || "";
+  }).catch(() => {});
+  $("out").addEventListener("click", async () => { await post("/api/logout"); location.replace("/login"); });
+  $("chg").addEventListener("click", () => { $("cerr").textContent = ""; $("dlg").showModal(); $("cp").focus(); });
+  $("cancel").addEventListener("click", () => $("dlg").close());
+  $("chgform").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if ($("np").value !== $("nc").value) { $("cerr").textContent = "The new passwords don't match."; return; }
+    const r = await post("/api/login-change", { current_password: $("cp").value, username: $("nu").value, password: $("np").value });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $("cerr").textContent = d.error || "Something went wrong."; return; }
+    $("who").textContent = $("nu").value.trim();
+    ["cp", "np", "nc"].forEach((id) => ($(id).value = ""));
+    $("dlg").close();
+  });
+})();
+</script>
+</body>
+</html>
