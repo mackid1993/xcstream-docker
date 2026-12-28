@@ -2,7 +2,7 @@
 
 Each provider is one XCstream with its own settings, home folder and two ports:
 one for streams, one for its playlist, guide and dashboard. Players connect to
-those ports directly; nothing here is ever between XCstream and a player."""
+the streams directly; see front.py for the other port."""
 import json, os, re, signal, threading, time
 
 DATA = os.environ.get("XC_DATA", "/data")
@@ -11,8 +11,16 @@ PROGRAM = os.environ.get("XC_INSTALL", "/data/program")
 HOST_IP = os.environ.get("HOST_IP", "").strip()
 PAGE_PORT = int(os.environ.get("WEB_PORT", "7681"))
 MOST = 40
+# Set by docker-compose.yml, which points each playlist port at front.py.
+FRONT = os.environ.get("PAGE_ON_PLAYLIST_PORTS", "").strip().lower() == "true"
 # Folder names that are taken, or that Windows refuses (the folder may be shared).
 NOT_A_FOLDER = {"program", "home", "providers", "con", "prn", "aux", "nul"} | {f"{d}{i}" for d in ("com", "lpt") for i in range(10)}
+
+
+def front_port(n):
+    """Where front.py listens for provider n, inside the container. The numbers
+    are odd because docker-compose.yml has to build them without arithmetic."""
+    return 300 if n == 1 else 30000 + n
 
 
 def folder(n, name):
@@ -54,7 +62,18 @@ class Provider:
 
     def env(self):
         """XCstream's own documented variables; its settings file is not touched."""
-        env = dict(os.environ, HOME=self.home, XC_CONFIG=self.cfg, XC_RUN=self.run, XC_PROVIDER=str(self.n))
+        env = {k: v for k, v in os.environ.items() if v or not k.startswith("XC_")}   # left empty in .env: not set
+        if self.n != 1:   # two providers must not share these
+            env.pop("XC_LOG_FILE", None)
+            env.pop("XC_BUFFER_DIR", None)
+        # XC_SOMETHING_2 is XC_SOMETHING for provider 2 only.
+        numbered = {k: re.fullmatch(r"(XC_[A-Z0-9_]*[A-Z])_(\d+)", k) for k in env}
+        for k, m in numbered.items():
+            if m:
+                v = env.pop(k)
+                if int(m[2]) == self.n:
+                    env[m[1]] = v
+        env.update(HOME=self.home, XC_CONFIG=self.cfg, XC_RUN=self.run, XC_PROVIDER=str(self.n))
         if self.fixed:
             env["XC_PROXY_PORT"], env["XC_DASHBOARD_PORT"] = map(str, self.fixed)
             if HOST_IP:
@@ -154,6 +173,8 @@ def listening():
 
 def load():
     out, used, folders = [], {PAGE_PORT: "the page"}, {}
+    if FRONT:
+        used.update({front_port(n): "this container itself" for n in range(1, MOST + 1)})
     for n in range(1, MOST + 1):
         name = " ".join(os.environ.get(f"PROVIDER_{n}", "").split())
         if not name and not any(os.environ.get(f"{k}_PORT_{n}", "").strip() for k in ("STREAM", "PLAYLIST")):

@@ -1,10 +1,11 @@
 """The web page: a Flask app, served by Gunicorn.
 
 It shows each provider's terminal, switches XCstream between its Live screen and
-Setup, and lists the links for players. The links go to XCstream's own ports; no
-playlist, guide or video ever passes through here. Only XCstream's dashboard is
-fetched, to show it inside this page. Restarting this page does not affect
-XCstream."""
+Setup, and lists the links for players. No playlist, guide or video passes through
+here. Only XCstream's dashboard is fetched, to show it inside this page. The page
+is on its own port and, through front.py, on every provider's /dashboard, so
+everything it loads is under /xc/, which XCstream doesn't use. Restarting it does
+not affect XCstream."""
 import http.client, os, re, socket, struct, threading
 from urllib.parse import urlsplit
 
@@ -25,6 +26,17 @@ app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 65536
 app.config["SOCK_SERVER_OPTIONS"] = {"ping_interval": 25, "max_message_size": 1 << 20}
 sock = Sock(app)
+
+
+def without_prefix(wsgi):
+    def call(environ, start):
+        if environ["PATH_INFO"].startswith("/xc/"):
+            environ["PATH_INFO"] = environ["PATH_INFO"][3:]
+        return wsgi(environ, start)
+    return call
+
+
+app.wsgi_app = without_prefix(app.wsgi_app)
 
 
 @app.before_request
@@ -53,6 +65,8 @@ def body():
 
 # ---------------------------------------------------------------- pages
 @app.get("/")
+@app.get("/dashboard")
+@app.get("/dashboard/")
 def index():
     return send_from_directory(os.path.join(HERE, "static"), "index.html")
 
@@ -71,7 +85,7 @@ def health():
 @app.get("/api/state")
 def state():
     procs, open_ports = providers.running(), providers.listening()
-    return jsonify(image=IMAGE, host=HOST_IP, providers=[
+    return jsonify(image=IMAGE, host=HOST_IP, front=providers.FRONT, providers=[
         {"n": p.n, "name": p.name, "mode": p.mode(procs, open_ports), "redoing": p.redoing(),
          "port": p.ports()[1], "error": p.error} for p in PROVIDERS])
 
@@ -111,7 +125,7 @@ def dashboard(n, rest="dashboard"):
     finally:
         up.close()
     if rest == "dashboard":
-        content = re.sub(rb"""(["'`])/(?=api/)""", lambda m: m[1] + b"/dashboard/%d/" % n, content)
+        content = re.sub(rb"""(["'`])/(?=api/)""", lambda m: m[1] + b"/xc/dashboard/%d/" % n, content)
     out = Response(content, r.status, content_type=r.getheader("Content-Type"))
     if policy := r.getheader("Content-Security-Policy"):
         out.headers["Content-Security-Policy"] = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")

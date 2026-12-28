@@ -95,6 +95,16 @@ page() {
 }
 page &
 
+# The page on each provider's own /dashboard. It opens its ports as root and
+# then runs as XCstream's user. Streams don't pass through it.
+if [ "${PAGE_ON_PLAYLIST_PORTS:-}" = true ]; then
+  while true; do
+    python3 -I /opt/xcweb/front.py
+    echo "[xcstream] the playlist ports closed; opening them again"
+    sleep 1
+  done &
+fi
+
 # XCstream writes its own log; mirror each one to `docker logs`.
 while read -r n dir home; do
   [ -n "$n" ] || continue

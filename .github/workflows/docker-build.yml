@@ -109,13 +109,14 @@ jobs:
         env:
           IMAGE: ${{ needs.prepare.outputs.image }}@${{ steps.build.outputs.digest }}
         run: |
-          docker run -d --name test -p 7681:7681 -e PUID=1000 -e PGID=1000 -e HOST_IP=127.0.0.1 \
+          docker run -d --name test -p 7681:7681 -p 5105:30002 -e PAGE_ON_PLAYLIST_PORTS=true -e PUID=1000 -e PGID=1000 -e HOST_IP=127.0.0.1 \
             -e PROVIDER_1=One -e STREAM_PORT_1=5004 -e PLAYLIST_PORT_1=5005 \
             -e PROVIDER_2=Two -e STREAM_PORT_2=5104 -e PLAYLIST_PORT_2=5105 "$IMAGE"
           for i in $(seq 60); do curl -fs http://127.0.0.1:7681/api/health && break; sleep 2; done
           sleep 5
           docker logs test
           curl -fs http://127.0.0.1:7681/ | grep -q 'id="terms"'
+          curl -fs http://127.0.0.1:5105/dashboard | grep -q 'id="terms"'
           curl -fs http://127.0.0.1:7681/api/state | tee state.json
           test "$(grep -o '"mode":"initial"' state.json | wc -l)" = 2
           test "$(docker exec test pgrep -fc '^/data/program/.* --config /data/')" = 2

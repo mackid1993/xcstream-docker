@@ -5,10 +5,10 @@
 <title>XCstream</title>
 <meta name="theme-color" content="#171d21">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/xterm.css">
+<link rel="icon" href="/xc/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/xc/xterm.css">
 <style>
-  @font-face { font-family: "XC Terminal"; src: url(/terminal.ttf) format("truetype"); }
+  @font-face { font-family: "XC Terminal"; src: url(/xc/terminal.ttf) format("truetype"); }
   /* Everything sits on the terminal's own black, so the page and XCstream read
      as one screen. The accent is the teal in XCstream's logo. */
   :root { color-scheme: dark; --bg: #0a0d0f; --bar: #171d21; --raise: #232c31; --line: #2a343a; --text: #e4ebee; --muted: #93a4ac;
@@ -80,7 +80,7 @@
 </head>
 <body>
 <header>
-  <button class="logo" id="logo" aria-label="All providers"><img src="/logo-dark.svg" alt="XCstream" width="168" height="30"></button>
+  <button class="logo" id="logo" aria-label="All providers"><img src="/xc/logo-dark.svg" alt="XCstream" width="168" height="30"></button>
   <div id="tabs" role="tablist" aria-label="Providers"></div>
   <span id="image"></span>
 </header>
@@ -101,8 +101,8 @@
 <div id="terms" hidden></div>
 <iframe id="board" title="XCstream dashboard" hidden></iframe>
 
-<script src="/xterm.js"></script>
-<script src="/addon-fit.js"></script>
+<script src="/xc/xterm.js"></script>
+<script src="/xc/addon-fit.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -115,10 +115,19 @@
     starting: "Starting\u2026",
   };
   const STATES = { live: "Set up and running", setup: "Set up. Settings are open", initial: "Not set up yet", starting: "Starting\u2026", asking: "Needs your attention", error: "Not started" };
-  let provs = [], host = "", board = false, open = null;   // open: provider number, or 0 for the front page
+  let provs = [], host = "", front = false, board = false, open = null;   // open: provider number, or 0 for the front page
   const cur = () => provs.find((p) => p.n === open);
   // XCstream's own port, at the address players use.
   const link = (p, file) => `http://${host || location.hostname}:${p.port}/${file}`;
+
+  // Each provider lives on its own port, at XCstream's own /dashboard. Its terminal is
+  // there too, as #live. (An older compose file has no such page; all tabs stay here.)
+  const away = (p) => front && String(p.port) !== location.port;
+  function go(n, live) {
+    const p = provs.find((x) => x.n === n);
+    if (p && !p.error && away(p)) location.href = `http://${location.hostname}:${p.port}/dashboard${live ? "#live" : ""}`;
+    else { board = !live; show(n); }
+  }
 
   // ---- one terminal per provider, made the first time its tab is opened ----
   const enc = new TextEncoder();
@@ -141,7 +150,7 @@
     let ws = null;
     const size = () => JSON.stringify({ columns: term.cols, rows: term.rows });
     (function connect() {
-      ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?provider=" + n);
+      ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/xc/ws?provider=" + n);
       ws.binaryType = "arraybuffer";
       ws.onopen = () => {
         term.reset();
@@ -166,7 +175,7 @@
     $("bar").hidden = n === 0;
     $("terms").hidden = n === 0 || board;
     // The dashboard keeps asking for news, so it is only loaded while it is shown.
-    const src = n && board ? `/dashboard/${n}/` : "about:blank";
+    const src = n && board ? `/xc/dashboard/${n}/` : "about:blank";
     $("board").hidden = !(n && board);
     if ($("board").dataset.src !== src) { $("board").dataset.src = src; $("board").src = src; }
     if (n) {
@@ -174,11 +183,11 @@
       Object.values(terms).forEach((x) => x.el.classList.toggle("on", x === t));
       if (!board) { t.fit.fit(); t.term.focus(); }
     } else fillHome();
-    if (!keep) history.replaceState(null, "", n ? "#" + n + (board ? "-dashboard" : "") : "#providers");
+    if (!keep) history.replaceState(null, "", !n ? "#providers" : front ? (board ? location.pathname : "#live") : "#" + n + (board ? "-dashboard" : ""));
     draw();
   }
   $("logo").addEventListener("click", () => show(0));
-  $("tabs").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) show(+b.dataset.n); });
+  $("tabs").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) +b.dataset.n ? go(+b.dataset.n, front ? open > 0 && !board : !board) : show(0); });
   $("dash").addEventListener("click", () => { board = true; show(open); });
   $("tabs").addEventListener("keydown", (ev) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
@@ -224,9 +233,8 @@
   // ---- XCstream's own first-time setup, again ----
   async function wizard(p) {
     if (!confirm(`Run setup again for ${p.name}? It stops playing until you finish. If you leave before the end, your current settings come back.`)) return;
-    board = false;
-    await post("/api/mode", { provider: p.n, mode: "initial" });
-    show(p.n);
+    await post("/xc/api/mode", { provider: p.n, mode: "initial" });
+    go(p.n, true);
   }
 
   // ---- front page ----
@@ -240,7 +248,7 @@
         <dl class="links"><dt>Playlist</dt><dd><code></code></dd><button type="button" class="plain">Copy</button>
         <dt>Guide</dt><dd><code></code></dd><button type="button" class="plain">Copy</button></dl>`;
       el.querySelector("h2").textContent = p.name;
-      el.querySelector(".primary").addEventListener("click", () => { board = false; show(p.n); });
+      el.querySelector(".primary").addEventListener("click", () => go(p.n, !front || p.mode === "initial"));
       el.querySelector(".again").addEventListener("click", () => wizard(p));
       const codes = el.querySelectorAll("code"), copies = el.querySelectorAll(".links button");
       ["playlist.m3u", "epg.xml"].forEach((f, i) => {
@@ -270,19 +278,19 @@
     if (board) { board = false; show(open); }
     if (m !== p.mode && !(p.mode === "initial" && m === "setup")) {
       if (p.mode === "setup" && !confirm("Leave Setup? Anything you haven't saved with S and Enter is lost.")) return;
-      await post("/api/mode", { provider: p.n, mode: m });
+      await post("/xc/api/mode", { provider: p.n, mode: m });
     }
     terms[p.n].term.focus();
   }));
 
   async function load() {
-    const r = await fetch("/api/state", { cache: "no-store" });
+    const r = await fetch("/xc/api/state", { cache: "no-store" });
     const s = await r.json();
     // The providers changed in .env: start over with the new ones.
     const which = JSON.stringify([s.host, s.providers.map((p) => [p.n, p.name, p.port, p.error])]);
     if (load.which && load.which !== which) { location.reload(); return; }
     load.which = which;
-    provs = s.providers; host = s.host;
+    provs = s.providers; host = s.host; front = s.front;
     $("image").textContent = "Docker image " + s.image;
     provs.forEach((p) => {
       const t = terms[p.n];
@@ -294,7 +302,15 @@
       }
     });
   }
-  const fromHash = () => { const [, n, d] = location.hash.match(/^#(\d+)(-dashboard)?$/) || []; board = !!d; return +n || 0; };
+  const fromHash = () => {
+    if (front) {
+      const p = provs.find((x) => !away(x));
+      if (!p || location.hash === "#providers") return 0;
+      // Not set up yet, or stuck: the terminal is where that is dealt with.
+      board = location.hash !== "#live" && !["initial", "asking", "setup"].includes(p.mode);
+      return p.n;
+    }
+    const [, n, d] = location.hash.match(/^#(\d+)(-dashboard)?$/) || []; board = !!d; return +n || 0; };
   (async function begin() {
     // The terminal measures its font once, when it is made, so have it ready first.
     await document.fonts.load('14px "XC Terminal"', "\u2500a").catch(() => {});
@@ -305,7 +321,7 @@
       await load();
       if (open === null && provs.length) {
         // Everything set up: straight to the first provider. Otherwise the front page.
-        show(location.hash ? fromHash() : provs.every((p) => !p.error && p.mode !== "initial") ? provs[0].n : 0, true);
+        show(front || location.hash ? fromHash() : provs.every((p) => !p.error && p.mode !== "initial") ? provs[0].n : 0, true);
       } else draw();
     } catch (e) {}
     setTimeout(tick, 1000);

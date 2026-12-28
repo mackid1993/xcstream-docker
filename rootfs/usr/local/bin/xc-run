@@ -10,7 +10,8 @@ cd "$(dirname "$CFG")" || exit 1
 # Left alone, every copy of XCstream would share one log and one buffer folder,
 # so each provider gets its own unless its Setup names one. (Provider 1 keeps
 # XCstream's usual buffer folder.) XCstream reads these XC_... variables itself.
-GLOBAL_LOG=${XC_LOG_FILE:-}
+OWN_LOG=${XC_LOG_FILE:-}   # from .env, already sorted by provider
+OWN_BUFFER=${XC_BUFFER_DIR:-}
 own_files() {
   local set
   set=$(python3 -I -c 'import json,sys
@@ -18,9 +19,9 @@ try: d = json.load(open(sys.argv[1]))
 except (OSError, ValueError): d = {}
 print(*[k for k in ("log_file", "buffer_dir") if d.get(k)])' "$CFG" 2>/dev/null)
   unset XC_LOG_FILE
-  if [ "$N" = 1 ] && [ -n "$GLOBAL_LOG" ]; then export XC_LOG_FILE=$GLOBAL_LOG
+  if [ -n "$OWN_LOG" ]; then export XC_LOG_FILE=$OWN_LOG
   else [[ $set == *log_file* ]] || export XC_LOG_FILE=${CFG%/*}/XCstream.log; fi
-  if [ "$N" != 1 ]; then
+  if [ "$N" != 1 ] && [ -z "$OWN_BUFFER" ]; then
     unset XC_BUFFER_DIR
     [[ $set == *buffer_dir* ]] || export XC_BUFFER_DIR=/private/tmp/xcstream_buffers-$N
   fi

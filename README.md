@@ -24,8 +24,8 @@ credit for XCstream goes to him; please read
 ## What the container does
 
 - **As many providers as you have, up to 40.** XCstream handles one provider. This container downloads it once and runs a separate copy for each of yours, with its own settings, log, tuners and ports.
-- **XCstream is not changed in any way.** Your players connect straight to XCstream's own ports. Nothing in this container sits between them, so what you watch is exactly what XCstream sends.
-- **Its terminal in your browser.** One page has a tab for each provider with XCstream's own Live screen, Setup and dashboard. The page is separate from XCstream: if it stops, your channels keep playing.
+- **XCstream is not changed in any way.** Your players get every channel straight from XCstream's own port. Nothing in this container sits between them, so what you watch is exactly what XCstream sends.
+- **Its terminal in your browser.** One page has a tab for each provider with XCstream's own Live screen, Setup and dashboard. The same page is on each provider's own `/dashboard`. The page is separate from XCstream: if it stops, your channels keep playing.
 - **Always the newest XCstream.** It is not in the image. At every start the container checks [XCstream's releases](https://github.com/Xboxilla/XCstream/releases); a newer one is downloaded, checked against the release's `SHA256SUMS`, and tried once before it is put in place. If GitHub can't be reached, the installed copy starts.
 - **For Intel, AMD and ARM.** The container picks XCstream's own package for the machine it runs on.
 
@@ -87,7 +87,31 @@ services:
       PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
       PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
-      # XCstream's own settings (your provider, tuners, buffering and so on) are made on the web page, not here.
+      PAGE_ON_PLAYLIST_PORTS: "true" # Goes with the ports below: the page is also on every provider's /dashboard
+
+      # XCstream's own settings, all optional. Each one is explained in .env; left out, XCstream
+      # uses what you saved in its Setup. With a provider's number at the end (XC_AVAILABLE_TUNERS_2)
+      # a setting is for that provider only.
+      XC_LIVE_SOURCE: "${XC_LIVE_SOURCE:-}" # Where channels come from
+      XC_M3U_PATH: "${XC_M3U_PATH:-}" # Playlist link or file
+      XC_XTREAM_SERVER: "${XC_XTREAM_SERVER:-}" # Xtream Codes server
+      XC_XTREAM_USERNAME: "${XC_XTREAM_USERNAME:-}" # Xtream Codes user name
+      XC_XTREAM_PASSWORD: "${XC_XTREAM_PASSWORD:-}" # Xtream Codes password
+      XC_EPG_SOURCE: "${XC_EPG_SOURCE:-}" # Where the guide comes from
+      XC_XML_PATH: "${XC_XML_PATH:-}" # Guide link or file
+      XC_XTREAM_EPG_ENABLED: "${XC_XTREAM_EPG_ENABLED:-}" # Use the login's own guide
+      XC_EPG_PARSE_DEADLINE: "${XC_EPG_PARSE_DEADLINE:-}" # Seconds allowed for reading a guide
+      XC_AVAILABLE_TUNERS: "${XC_AVAILABLE_TUNERS:-}" # Channels at the same time
+      XC_STANDARD_M3U_ENABLED: "${XC_STANDARD_M3U_ENABLED:-}" # Offer the playlist to players
+      XC_DIRECT_ENABLED: "${XC_DIRECT_ENABLED:-}" # Offer Direct to media servers
+      XC_USE_RAMDISK: "${XC_USE_RAMDISK:-}" # Buffer in memory
+      XC_BUFFER_DIR: "${XC_BUFFER_DIR:-}" # Buffer folder
+      XC_FFMPEG_PATH: "${XC_FFMPEG_PATH:-}" # Your own FFmpeg
+      XC_FFPROBE_PATH: "${XC_FFPROBE_PATH:-}" # Your own ffprobe
+      XC_WEB_REFRESH_SECS: "${XC_WEB_REFRESH_SECS:-}" # Dashboard refresh
+      XC_LOG_MAX_BYTES: "${XC_LOG_MAX_BYTES:-}" # Largest log size
+      XC_VERBOSE_DIAGNOSTICS: "${XC_VERBOSE_DIAGNOSTICS:-}" # Detailed log
+      XC_LOG_FILE: "${XC_LOG_FILE:-}" # Log file
 
     # ── Storage ─────────────────────────────────────────────────────────────
     volumes:
@@ -98,86 +122,89 @@ services:
       - "${UI_PORT:-7681}:7681" # The web page
       # Your providers' ports: 40 slots of two, filled from .env. A slot left out of .env opens nothing
       # new (it falls back to provider 1's ports, which are already open).
+      # Channels go straight to XCstream. The playlist port goes to 300 (30002, 30003... for the next
+      # ones) in the container, which puts the page's tabs on XCstream's /dashboard and passes
+      # everything else on to XCstream.
       - "${STREAM_PORT_1:-5004}:${STREAM_PORT_1:-5004}"
-      - "${PLAYLIST_PORT_1:-5005}:${PLAYLIST_PORT_1:-5005}"
+      - "${PLAYLIST_PORT_1:-5005}:300"
       - "${STREAM_PORT_2:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_2:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_2:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_2:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_2:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_2:+02}"
       - "${STREAM_PORT_3:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_3:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_3:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_3:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_3:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_3:+03}"
       - "${STREAM_PORT_4:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_4:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_4:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_4:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_4:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_4:+04}"
       - "${STREAM_PORT_5:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_5:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_5:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_5:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_5:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_5:+05}"
       - "${STREAM_PORT_6:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_6:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_6:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_6:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_6:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_6:+06}"
       - "${STREAM_PORT_7:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_7:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_7:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_7:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_7:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_7:+07}"
       - "${STREAM_PORT_8:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_8:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_8:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_8:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_8:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_8:+08}"
       - "${STREAM_PORT_9:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_9:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_9:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_9:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_9:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_9:+09}"
       - "${STREAM_PORT_10:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_10:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_10:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_10:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_10:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_10:+10}"
       - "${STREAM_PORT_11:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_11:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_11:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_11:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_11:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_11:+11}"
       - "${STREAM_PORT_12:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_12:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_12:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_12:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_12:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_12:+12}"
       - "${STREAM_PORT_13:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_13:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_13:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_13:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_13:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_13:+13}"
       - "${STREAM_PORT_14:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_14:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_14:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_14:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_14:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_14:+14}"
       - "${STREAM_PORT_15:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_15:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_15:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_15:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_15:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_15:+15}"
       - "${STREAM_PORT_16:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_16:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_16:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_16:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_16:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_16:+16}"
       - "${STREAM_PORT_17:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_17:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_17:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_17:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_17:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_17:+17}"
       - "${STREAM_PORT_18:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_18:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_18:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_18:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_18:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_18:+18}"
       - "${STREAM_PORT_19:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_19:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_19:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_19:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_19:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_19:+19}"
       - "${STREAM_PORT_20:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_20:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_20:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_20:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_20:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_20:+20}"
       - "${STREAM_PORT_21:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_21:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_21:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_21:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_21:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_21:+21}"
       - "${STREAM_PORT_22:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_22:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_22:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_22:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_22:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_22:+22}"
       - "${STREAM_PORT_23:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_23:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_23:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_23:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_23:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_23:+23}"
       - "${STREAM_PORT_24:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_24:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_24:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_24:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_24:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_24:+24}"
       - "${STREAM_PORT_25:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_25:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_25:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_25:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_25:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_25:+25}"
       - "${STREAM_PORT_26:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_26:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_26:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_26:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_26:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_26:+26}"
       - "${STREAM_PORT_27:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_27:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_27:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_27:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_27:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_27:+27}"
       - "${STREAM_PORT_28:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_28:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_28:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_28:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_28:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_28:+28}"
       - "${STREAM_PORT_29:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_29:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_29:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_29:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_29:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_29:+29}"
       - "${STREAM_PORT_30:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_30:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_30:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_30:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_30:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_30:+30}"
       - "${STREAM_PORT_31:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_31:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_31:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_31:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_31:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_31:+31}"
       - "${STREAM_PORT_32:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_32:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_32:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_32:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_32:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_32:+32}"
       - "${STREAM_PORT_33:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_33:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_33:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_33:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_33:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_33:+33}"
       - "${STREAM_PORT_34:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_34:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_34:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_34:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_34:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_34:+34}"
       - "${STREAM_PORT_35:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_35:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_35:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_35:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_35:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_35:+35}"
       - "${STREAM_PORT_36:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_36:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_36:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_36:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_36:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_36:+36}"
       - "${STREAM_PORT_37:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_37:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_37:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_37:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_37:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_37:+37}"
       - "${STREAM_PORT_38:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_38:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_38:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_38:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_38:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_38:+38}"
       - "${STREAM_PORT_39:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_39:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_39:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_39:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_39:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_39:+39}"
       - "${STREAM_PORT_40:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_40:-${STREAM_PORT_1:-5004}}"
-      - "${PLAYLIST_PORT_40:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_40:-${PLAYLIST_PORT_1:-5005}}"
+      - "${PLAYLIST_PORT_40:-${PLAYLIST_PORT_1:-5005}}:300${PLAYLIST_PORT_40:+40}"
 ```
 
 </details>
@@ -220,7 +247,7 @@ HOST_IP=
 #   PROVIDER_1       its name. The page shows it, and the provider's folder in DATA_DIR is named after
 #                    it: letters and numbers only, so "My provider" becomes Myprovider.
 #   STREAM_PORT_1    the port its channels play from.
-#   PLAYLIST_PORT_1  the port its playlist, guide and dashboard are on.
+#   PLAYLIST_PORT_1  the port its playlist, guide and dashboard are on. This page is there too.
 #
 # Any two free ports will do, in any order. Every port here must be different.
 # To see which ports are already taken on this machine:
@@ -298,17 +325,146 @@ UI_PORT=7681
 
 
 # #####################################################################################################
-# PART 4: optional
+# PART 4: XCstream's own settings (optional)
 # #####################################################################################################
+# You don't need any of these. Setup on the page asks for what XCstream needs and saves it. They are
+# here for when you would rather keep a setting in this file.
+#
+# To use one, remove the # in front of it and set your value.
+#   - As written, it applies to every provider. To set it for one provider, add that provider's number:
+#     XC_AVAILABLE_TUNERS_2=3 is for provider 2 only, and wins over XC_AVAILABLE_TUNERS.
+#   - A setting here wins over what you save in Setup, for as long as it is here.
+#   - The address and ports are set above. Settings not listed here are in Setup.
+
+
+# ===== Channels ======================================================================================
+
+# ----- XC_LIVE_SOURCE --------------------------------------------------------------------------------
+# Where the channels come from: m3u for a playlist, xtream for an Xtream Codes login.
+# Default: auto (XCstream decides from what you filled in)
+#XC_LIVE_SOURCE=xtream
+
+# ----- XC_M3U_PATH -----------------------------------------------------------------------------------
+# Your provider's playlist: a link, or a file inside the container such as /data/lineup.m3u.
+# Default: none
+#XC_M3U_PATH=http://192.168.1.60/playlist.m3u
+
+# ----- XC_XTREAM_SERVER ------------------------------------------------------------------------------
+# The server address of an Xtream Codes login. It goes with the next two.
+# Default: none
+#XC_XTREAM_SERVER=http://provider.example:8080
+
+# ----- XC_XTREAM_USERNAME ----------------------------------------------------------------------------
+# The user name of that login.
+# Default: none
+#XC_XTREAM_USERNAME=myname
+
+# ----- XC_XTREAM_PASSWORD ----------------------------------------------------------------------------
+# Its password. If it has a # or $ in it, enter it on the page under Setup instead.
+# Default: none
+#XC_XTREAM_PASSWORD=mypassword
+
+
+# ===== Guide =========================================================================================
+
+# ----- XC_EPG_SOURCE ---------------------------------------------------------------------------------
+# Where the guide comes from: xmltv for a guide link or file, xtream for the one your login has.
+# Default: auto
+#XC_EPG_SOURCE=xtream
+
+# ----- XC_XML_PATH -----------------------------------------------------------------------------------
+# The guide (XMLTV): a link, or a file inside the container such as /data/guide.xml.
+# Default: none
+#XC_XML_PATH=http://192.168.1.60/guide.xml
+
+# ----- XC_XTREAM_EPG_ENABLED -------------------------------------------------------------------------
+# true uses the guide that comes with your Xtream Codes login.
+# Default: false
+#XC_XTREAM_EPG_ENABLED=true
 
 # ----- XC_EPG_PARSE_DEADLINE -------------------------------------------------------------------------
-# How many seconds XCstream may take to read a guide. This is XCstream's own setting, and its default
-# is 30. A very large guide needs more: one of 200 MB took about two and a half minutes, and about
-# 3.5 GB of memory while it was read. If XCstream says "Request timed out" for your guide, remove the #
-# at the start of the last line. It applies to every provider.
+# How many seconds XCstream may take to read a guide. If it says "Request timed out" or
+# "validation-timeout" for yours, the guide is too large for the default. One of 200 MB took about
+# two and a half minutes, and about 3.5 GB of memory while it was read.
 # Default: 30
-#XC_EPG_PARSE_DEADLINE=600
+#XC_EPG_PARSE_DEADLINE=300
 
+
+# ===== Playing =======================================================================================
+
+# ----- XC_AVAILABLE_TUNERS ---------------------------------------------------------------------------
+# How many channels can play at the same time, from 1 to 64. Set it to the number of connections
+# your provider allows.
+# Default: 5
+#XC_AVAILABLE_TUNERS=3
+
+# ----- XC_STANDARD_M3U_ENABLED -----------------------------------------------------------------------
+# true gives players the playlist and guide links. Turn it off only if you use Direct alone.
+# Default: true
+#XC_STANDARD_M3U_ENABLED=false
+
+# ----- XC_DIRECT_ENABLED -----------------------------------------------------------------------------
+# true turns on Direct, for media servers that hand XCstream a channel's address themselves.
+# XCstream's KERNEL-MEDIA-SERVER.md, in the program folder, describes it.
+# Default: false
+#XC_DIRECT_ENABLED=true
+
+
+# ===== Buffer ========================================================================================
+
+# ----- XC_USE_RAMDISK --------------------------------------------------------------------------------
+# true keeps the buffer in memory instead of on disk. It saves wear on a drive and uses more RAM.
+# Default: false
+#XC_USE_RAMDISK=true
+
+# ----- XC_BUFFER_DIR ---------------------------------------------------------------------------------
+# The folder inside the container for the buffer when it is on disk. Without a number it applies to
+# provider 1 only, because two providers must never share one.
+# Default: a folder for each provider inside the container
+#XC_BUFFER_DIR=/data/buffer
+
+
+# ===== Media tools ===================================================================================
+
+# ----- XC_FFMPEG_PATH --------------------------------------------------------------------------------
+# Your own copy of FFmpeg, inside the container. XCstream comes with one, so you rarely need this.
+# Set it together with the next one.
+# Default: the one that comes with XCstream
+#XC_FFMPEG_PATH=/data/tools/ffmpeg
+
+# ----- XC_FFPROBE_PATH -------------------------------------------------------------------------------
+# Your own copy of ffprobe, from the same FFmpeg.
+# Default: the one that comes with XCstream
+#XC_FFPROBE_PATH=/data/tools/ffprobe
+
+
+# ===== Dashboard and log =============================================================================
+
+# ----- XC_WEB_REFRESH_SECS ---------------------------------------------------------------------------
+# How often the dashboard refreshes, in seconds.
+# Default: 1
+#XC_WEB_REFRESH_SECS=2
+
+# ----- XC_LOG_MAX_BYTES ------------------------------------------------------------------------------
+# How large the log may get, in bytes. 20971520 is 20 MB.
+# Default: 10485760 (10 MB)
+#XC_LOG_MAX_BYTES=20971520
+
+# ----- XC_VERBOSE_DIAGNOSTICS ------------------------------------------------------------------------
+# true writes much more detail to the log, for tracking down a problem.
+# Default: false
+#XC_VERBOSE_DIAGNOSTICS=true
+
+# ----- XC_LOG_FILE -----------------------------------------------------------------------------------
+# Where the log is written, inside the container. Without a number it applies to provider 1 only.
+# A log you move no longer shows in docker logs.
+# Default: XCstream.log in the provider's folder
+#XC_LOG_FILE=/data/provider1.log
+
+
+# #####################################################################################################
+# PART 5: the Docker image (optional)
+# #####################################################################################################
 
 # ----- IMAGE_TAG -------------------------------------------------------------------------------------
 # Which build of this Docker image to pull. This is not XCstream's version: the newest XCstream is
@@ -381,7 +537,8 @@ under Network; leave those alone.
 
 ## Using it
 
-The tabs at the top are your providers. On a provider's tab, the bar below
+The tabs at the top are your providers. Each one takes you to that provider's own
+port, at `/dashboard`. There, the bar below
 them switches between XCstream's screens:
 
 | Button | What it shows |
@@ -405,7 +562,12 @@ don't finish.
 |---|---|
 | `http://<HOST_IP>:<PLAYLIST_PORT>/playlist.m3u` | The playlist, for your player. |
 | `http://<HOST_IP>:<PLAYLIST_PORT>/epg.xml` | The guide, if you gave XCstream one. |
-| `http://<HOST_IP>:<PLAYLIST_PORT>/dashboard` | XCstream's dashboard. |
+| `http://<HOST_IP>:<PLAYLIST_PORT>/dashboard` | The provider's dashboard, with the tabs on top. |
+| `http://<HOST_IP>:<PLAYLIST_PORT>/dashboard#live` | The provider's terminal. |
+
+The container answers on the playlist port to put the tabs there. The playlist,
+the guide and everything else on it come from XCstream unchanged, and channels
+don't use that port at all.
 
 ### M3U and XMLTV files
 
@@ -454,14 +616,39 @@ These go in `.env`. After a change, run `docker compose up -d`.
 | `PUID` / `PGID` | `1000` / `1000` | The user and group XCstream runs as, which own the data folder. The usual values are listed in `example.env`. |
 | `TZ` | `UTC` | Time zone for XCstream's log. |
 | `DATA_DIR` | `./data` | The folder that holds everything XCstream keeps. |
-| `XC_EPG_PARSE_DEADLINE` | `30` | Seconds XCstream may take to read a guide. Raise it for a very large one. |
 | `IMAGE_TAG` | `latest` | Which build of this image to pull. Dated tags (`YYYY.MM.DD-N`) stay on one build. |
 
-XCstream's own settings are set in XCstream (the **Setup** button) and kept
-in `XCstream.json`. XCstream also reads `XC_...` environment variables, which
-override `XCstream.json` (for example `XC_AVAILABLE_TUNERS`); see its
-`--help`. While such a variable is set, it wins over what Setup saves. It applies
-to every provider.
+### XCstream's own settings
+
+XCstream's settings are made in its **Setup** and kept in `XCstream.json`. These
+can be set in `.env` instead, where each one is explained:
+
+| Variable | What it sets |
+|---|---|
+| `XC_LIVE_SOURCE` | Where channels come from |
+| `XC_M3U_PATH` | Playlist link or file |
+| `XC_XTREAM_SERVER` | Xtream Codes server |
+| `XC_XTREAM_USERNAME` | Xtream Codes user name |
+| `XC_XTREAM_PASSWORD` | Xtream Codes password |
+| `XC_EPG_SOURCE` | Where the guide comes from |
+| `XC_XML_PATH` | Guide link or file |
+| `XC_XTREAM_EPG_ENABLED` | Use the login's own guide |
+| `XC_EPG_PARSE_DEADLINE` | Seconds allowed for reading a guide |
+| `XC_AVAILABLE_TUNERS` | Channels at the same time |
+| `XC_STANDARD_M3U_ENABLED` | Offer the playlist to players |
+| `XC_DIRECT_ENABLED` | Offer Direct to media servers |
+| `XC_USE_RAMDISK` | Buffer in memory |
+| `XC_BUFFER_DIR` | Buffer folder |
+| `XC_FFMPEG_PATH` | Your own FFmpeg |
+| `XC_FFPROBE_PATH` | Your own ffprobe |
+| `XC_WEB_REFRESH_SECS` | Dashboard refresh |
+| `XC_LOG_MAX_BYTES` | Largest log size |
+| `XC_VERBOSE_DIAGNOSTICS` | Detailed log |
+| `XC_LOG_FILE` | Log file |
+
+They apply to every provider. Add a provider's number to set one for that
+provider only, for example `XC_AVAILABLE_TUNERS_2=3`. While a setting is in
+`.env`, it wins over what Setup saves. Everything else is in Setup.
 
 ## Versions and updates
 
