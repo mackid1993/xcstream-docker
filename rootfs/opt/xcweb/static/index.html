@@ -29,6 +29,7 @@
   #tabs button { background: none; border: 0; border-radius: 8px 8px 0 0; padding: 0 18px; height: 44px; cursor: pointer; white-space: nowrap; color: var(--muted); }
   #tabs button:hover { color: var(--text); background: var(--raise); }
   #tabs button[aria-selected=true] { color: #fff; font-weight: 600; background: var(--bg); }
+  #tabs button:disabled { opacity: .5; cursor: default; background: none; }
   #tabs button:focus-visible { outline-offset: -3px; }
   #image { margin-left: auto; align-self: center; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
   #acct { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 14px; }
@@ -38,8 +39,6 @@
   .plain:hover { background: var(--raise); color: var(--text); }
   .plain[aria-pressed=true] { background: var(--raise); color: #fff; }
   .primary { background: var(--teal); color: #04161b; font-weight: 600; border: 0; border-radius: 6px; padding: 9px 20px; cursor: pointer; }
-  .second { background: var(--raise); border: 0; border-radius: 6px; padding: 9px 20px; cursor: pointer; }
-  .second:hover { background: #303b41; }
   .primary:hover { background: #4cc7e3; }
 
   #bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 14px; flex: none; }
@@ -60,16 +59,14 @@
   .prov[data-ready] .state { color: var(--good); font-weight: 600; }
   .prov[data-asking] .state { color: #ffc861; font-weight: 600; }
   .prov .top .acts { margin-left: auto; display: flex; gap: 6px; }
-  input.name, dialog input { padding: 9px 12px; border: 1px solid #45535b; border-radius: 6px; background: var(--bar); }
-  input.name:hover, dialog input:hover { border-color: #5f707a; }
-  .prov input.name { font-size: 19px; font-weight: 600; width: 270px; max-width: 100%; }
-  ::placeholder { color: #82939b; opacity: 1; font-weight: 400; }
+  dialog input { padding: 9px 12px; border: 1px solid #45535b; border-radius: 6px; background: var(--bar); }
+  dialog input:hover { border-color: #5f707a; }
+  .prov h2 { font-size: 20px; line-height: 1.3; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .links { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; margin: 18px 0 0; }
   .links dt { color: var(--muted); }
   .links dd { margin: 0; }
   .links code { font: 13.5px/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
   .err { color: var(--bad); font-size: 14px; }
-  #savebar { display: flex; align-items: center; gap: 16px; border-top: 1px solid var(--line); padding-top: 24px; }
 
   dialog { color: var(--text); background: var(--bar); border: 1px solid var(--line); border-radius: 10px; padding: 24px; width: 380px; max-width: calc(100vw - 32px); }
   dialog::backdrop { background: rgba(0, 0, 0, .65); }
@@ -102,11 +99,8 @@
 
 <main id="home" hidden><div>
   <h1>Providers</h1>
-  <p class="lead">Name each provider, set it up, then give its links to your player.</p>
-  <form id="names">
-    <div id="list"></div>
-    <div id="savebar"><button class="second" id="savenames">Save names</button><span class="err" id="nerr" role="status"></span></div>
-  </form>
+  <p class="lead">Set up each provider, then give its links to your player.</p>
+  <div id="list"></div>
 </div></main>
 
 <div id="bar" hidden>
@@ -142,10 +136,11 @@
     asking: "XCstream hasn't started. Its screen below says why.",
     starting: "Starting\u2026",
   };
-  const STATES = { live: "Set up and running", setup: "Set up. Settings are open", initial: "Not set up yet", starting: "Starting\u2026", asking: "Needs your attention" };
-  let provs = [], key = "", open = null;   // open: provider number, or 0 for the front page
+  const STATES = { live: "Set up and running", setup: "Set up. Settings are open", initial: "Not set up yet", starting: "Starting\u2026", asking: "Needs your attention", error: "Not started" };
+  let provs = [], host = "", open = null;   // open: provider number, or 0 for the front page
   const cur = () => provs.find((p) => p.n === open);
-  const link = (p, file) => `${location.origin}/${p.slug}/${file}` + (key ? `?key=${encodeURIComponent(key)}` : "");
+  // XCstream's own port, at the address players use.
+  const link = (p, file) => `http://${host || location.hostname}:${p.port}/${file}`;
 
   // ---- one terminal per provider, made the first time its tab is opened ----
   const enc = new TextEncoder();
@@ -166,30 +161,28 @@
     term.open(el);
     fit.fit();
     let ws = null;
-    (function connect() {   // ttyd protocol
-      ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?provider=" + n, ["tty"]);
+    const size = () => JSON.stringify({ columns: term.cols, rows: term.rows });
+    (function connect() {
+      ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?provider=" + n);
       ws.binaryType = "arraybuffer";
       ws.onopen = () => {
         term.reset();
         if (t.mode === "live") term.write("\x1b[?25l");
-        ws.send(enc.encode(JSON.stringify({ AuthToken: "", columns: term.cols, rows: term.rows })));
+        ws.send(size());
       };
-      ws.onmessage = (ev) => {
-        const d = new Uint8Array(ev.data);
-        if (d[0] === 48) term.write(d.subarray(1)); // '0' = output
-      };
+      ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
       ws.onclose = () => setTimeout(connect, 1500);
     })();
-    const send = (s) => { if (ws.readyState === 1) ws.send(enc.encode(s)); };
-    term.onData((d) => send("0" + d));
-    term.onResize(({ cols, rows }) => send("1" + JSON.stringify({ columns: cols, rows })));
+    const send = (m) => { if (ws.readyState === 1) ws.send(m); };
+    term.onData((d) => send(enc.encode(d)));   // keys go as bytes, the size as text
+    term.onResize(() => send(size()));
     return t;
   }
   new ResizeObserver(() => { if (open && terms[open]) terms[open].fit.fit(); }).observe($("terms"));
 
   // ---- tabs ----
   function show(n, keep) {
-    if (n && !provs.some((p) => p.n === n)) n = 0;
+    if (n && !provs.some((p) => p.n === n && !p.error)) n = 0;
     open = n;
     $("home").hidden = n !== 0;
     $("bar").hidden = $("terms").hidden = n === 0;
@@ -199,7 +192,7 @@
       t.fit.fit();
       t.term.focus();
     } else fillHome();
-    if (!keep) history.replaceState(null, "", n ? "#" + cur().slug : "#providers");
+    if (!keep) history.replaceState(null, "", n ? "#" + n : "#providers");
     draw();
   }
   $("logo").addEventListener("click", () => show(0));
@@ -218,6 +211,7 @@
     want.forEach((p, i) => {
       const b = tabs.children[i];
       b.dataset.n = p.n;
+      b.disabled = !!p.error;
       if (b.textContent !== p.name) b.textContent = p.name;
       b.setAttribute("aria-selected", p.n === open);
       b.tabIndex = p.n === open ? 0 : -1;
@@ -229,15 +223,16 @@
       // Until a provider is set up there is nothing live to show.
       document.querySelector("#bar [data-mode=live]").hidden = p.mode === "initial" && !p.redoing;
       if ($("hint").textContent !== HINTS[p.mode]) $("hint").textContent = HINTS[p.mode] || "";
-      $("dash").href = `/${p.slug}/dashboard`;
+      $("dash").href = link(p, "dashboard");
     }
     document.querySelectorAll(".prov").forEach((el) => {
       const q = provs.find((x) => x.n === +el.dataset.n);
       el.toggleAttribute("data-ready", q.mode === "live" || q.mode === "setup");
-      el.toggleAttribute("data-asking", q.mode === "asking");
-      el.querySelector(".links").hidden = q.mode === "initial" && !q.redoing;
+      el.toggleAttribute("data-asking", q.mode === "asking" || q.mode === "error");
+      el.querySelector(".links").hidden = !!q.error || (q.mode === "initial" && !q.redoing);
+      el.querySelector(".acts").hidden = !!q.error;
       el.querySelector(".again").hidden = q.mode === "initial";
-      el.querySelector(".state").textContent = q.redoing ? "Setup isn't finished" : STATES[q.mode];
+      el.querySelector(".state").textContent = q.error ? `Not started. ${q.error}` : q.redoing ? "Setup isn't finished" : STATES[q.mode];
       el.querySelector(".primary").textContent = q.redoing ? "Continue setup" : q.mode === "initial" ? "Set up" : "Open";
     });
   }
@@ -251,22 +246,16 @@
 
   // ---- front page ----
   function fillHome() {
-    $("nerr").textContent = "";
     $("list").replaceChildren(...provs.map((p) => {
       const el = document.createElement("section");
       el.className = "prov";
       el.dataset.n = p.n;
-      el.innerHTML = `<div class="top"><input class="name" maxlength="40" autocomplete="off"><span class="state"></span>
+      el.innerHTML = `<div class="top"><h2></h2><span class="state"></span>
         <span class="acts"><button type="button" class="plain again">Run setup again</button><button type="button" class="primary"></button></span></div>
         <dl class="links"><dt>Playlist</dt><dd><code></code></dd><button type="button" class="plain">Copy</button>
         <dt>Guide</dt><dd><code></code></dd><button type="button" class="plain">Copy</button></dl>`;
-      const name = el.querySelector(".name");
-      name.setAttribute("aria-label", `Name of provider ${p.n}`);
-      name.placeholder = `Provider ${p.n}`;
-      name.value = p.named ? p.name : "";
-      el.querySelector(".primary").addEventListener("click", async () => {
-        if (await saveNames()) show(p.n);   // a name typed but not saved yet comes along
-      });
+      el.querySelector("h2").textContent = p.name;
+      el.querySelector(".primary").addEventListener("click", () => show(p.n));
       el.querySelector(".again").addEventListener("click", () => wizard(p));
       const codes = el.querySelectorAll("code"), copies = el.querySelectorAll(".links button");
       ["playlist.m3u", "epg.xml"].forEach((f, i) => {
@@ -277,28 +266,6 @@
       return el;
     }));
   }
-  async function saveNames() {
-    const names = {};
-    document.querySelectorAll(".prov").forEach((el) => {
-      const v = el.querySelector(".name").value.trim(), p = provs.find((x) => x.n === +el.dataset.n);
-      if (v && !(p.named && v === p.name)) names[p.n] = v;
-    });
-    if (!Object.keys(names).length) return true;
-    const r = await post("/api/names", { names });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) { $("nerr").textContent = d.error || "Something went wrong."; return false; }
-    await load();
-    return true;
-  }
-  $("names").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    if (!(await saveNames())) return;
-    fillHome();
-    draw();
-    $("savenames").textContent = "Saved";
-    setTimeout(() => ($("savenames").textContent = "Save names"), 1500);
-  });
-
   async function copy(text, btn) {
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {   // plain http pages don't have the clipboard API
@@ -326,7 +293,7 @@
     const r = await fetch("/api/state", { cache: "no-store" });
     if (r.status === 401) { location.replace("/login"); return; }
     const s = await r.json();
-    provs = s.providers; key = s.key;
+    provs = s.providers; host = s.host;
     $("image").textContent = "Docker image " + s.image;
     provs.forEach((p) => {
       const t = terms[p.n];
@@ -338,7 +305,7 @@
       }
     });
   }
-  const fromHash = () => { const p = provs.find((x) => "#" + x.slug === location.hash); return p ? p.n : 0; };
+  const fromHash = () => { const p = provs.find((x) => "#" + x.n === location.hash); return p ? p.n : 0; };
   (async function begin() {
     // The terminal measures its font once, when it is made, so have it ready first.
     await document.fonts.load('14px "XC Terminal"', "\u2500a").catch(() => {});
@@ -348,8 +315,8 @@
     try {
       await load();
       if (open === null && provs.length) {
-        // One provider: straight to its terminal, as always. More: the front page, until they have names.
-        show(location.hash ? fromHash() : provs.length === 1 || provs.every((p) => p.named) ? provs[0].n : 0, true);
+        // Everything set up: straight to the first provider. Otherwise the front page.
+        show(location.hash ? fromHash() : provs.every((p) => !p.error && p.mode !== "initial") ? provs[0].n : 0, true);
       } else draw();
     } catch (e) {}
     setTimeout(tick, 1000);

@@ -2,9 +2,9 @@
 #
 # You do not need to edit this file. Every setting lives in .env next to it:
 #   1. Save this file and example.env in one folder, and rename example.env to .env (with the dot).
-#   2. Set PROVIDERS, PUID, PGID and TZ in .env.
+#   2. Set HOST_IP, your providers and their ports, PUID, PGID and TZ in .env.
 #   3. Start it from that folder:  docker compose up -d
-#   4. Open http://<docker-host-ip>:7681 in a browser and set up each provider.
+#   4. Open http://<HOST_IP>:7681 in a browser and set up each provider.
 
 services:
   xcstream: # The compose file stays as is; your values go in .env
@@ -13,15 +13,11 @@ services:
     restart: unless-stopped # Comes back by itself after a crash or a reboot, unless you stopped it on purpose
     stop_grace_period: 30s # Time for XCstream to shut down cleanly
 
-    # ── Network ─────────────────────────────────────────────────────────────
-    ports:
-      - "${HOST_PORT:-7681}:7681" # The one port for everything: the web page, and every provider's playlist, guide, streams and dashboard
-
     # ── Settings ────────────────────────────────────────────────────────────
     env_file:
-      - .env # Every line of .env reaches the container, so any setting described there works without touching this file
+      - .env # Every line of .env reaches the container: your providers, their ports and everything else
     environment:
-      PROVIDERS: "${PROVIDERS:-1}" # How many IPTV providers you have, 1 to 9. Each gets its own XCstream. Left alone it is 1
+      HOST_IP: "${HOST_IP:?Set HOST_IP in .env to this machine's address}" # XCstream puts this address in its playlist, so your players can find it
       PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
       PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
@@ -31,3 +27,89 @@ services:
     # ── Storage ─────────────────────────────────────────────────────────────
     volumes:
       - ${DATA_DIR:-./data}:/data # Everything XCstream keeps: the program, each provider's settings and log, and its data. Left alone it is a data folder next to this file. Created on first start
+
+    # ── Network ─────────────────────────────────────────────────────────────
+    ports:
+      - "${UI_PORT:-7681}:7681" # The web page
+      # Your providers' ports: 40 slots of two, filled from .env. A slot left out of .env opens nothing
+      # new (it falls back to provider 1's ports, which are already open).
+      - "${STREAM_PORT_1:-5004}:${STREAM_PORT_1:-5004}"
+      - "${PLAYLIST_PORT_1:-5005}:${PLAYLIST_PORT_1:-5005}"
+      - "${STREAM_PORT_2:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_2:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_2:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_2:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_3:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_3:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_3:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_3:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_4:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_4:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_4:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_4:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_5:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_5:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_5:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_5:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_6:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_6:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_6:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_6:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_7:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_7:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_7:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_7:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_8:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_8:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_8:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_8:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_9:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_9:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_9:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_9:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_10:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_10:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_10:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_10:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_11:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_11:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_11:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_11:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_12:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_12:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_12:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_12:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_13:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_13:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_13:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_13:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_14:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_14:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_14:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_14:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_15:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_15:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_15:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_15:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_16:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_16:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_16:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_16:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_17:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_17:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_17:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_17:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_18:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_18:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_18:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_18:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_19:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_19:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_19:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_19:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_20:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_20:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_20:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_20:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_21:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_21:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_21:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_21:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_22:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_22:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_22:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_22:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_23:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_23:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_23:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_23:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_24:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_24:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_24:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_24:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_25:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_25:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_25:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_25:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_26:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_26:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_26:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_26:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_27:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_27:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_27:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_27:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_28:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_28:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_28:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_28:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_29:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_29:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_29:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_29:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_30:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_30:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_30:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_30:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_31:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_31:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_31:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_31:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_32:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_32:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_32:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_32:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_33:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_33:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_33:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_33:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_34:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_34:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_34:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_34:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_35:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_35:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_35:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_35:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_36:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_36:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_36:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_36:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_37:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_37:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_37:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_37:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_38:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_38:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_38:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_38:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_39:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_39:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_39:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_39:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_40:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_40:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_40:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_40:-${PLAYLIST_PORT_1:-5005}}"

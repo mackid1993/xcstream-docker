@@ -5,9 +5,13 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl python3 tzdata fonts-dejavu-core fontconfig procps util-linux \
+      ca-certificates curl python3 python3-venv tzdata fonts-dejavu-core fontconfig procps util-linux \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /private/tmp && chmod 1777 /private/tmp
+
+# The web page runs on Gunicorn and Flask, the newest at every build.
+RUN python3 -m venv /opt/xcweb/venv \
+ && /opt/xcweb/venv/bin/pip install --no-cache-dir --upgrade gunicorn flask flask-sock
 
 # Browser terminal (xterm.js, MIT), pinned and checked.
 RUN mkdir -p /opt/xcweb/static && cd /opt/xcweb/static \
@@ -34,7 +38,7 @@ ARG VERSION=
 RUN echo "$VERSION" > /opt/xcweb/VERSION
 
 VOLUME /data
-EXPOSE 7681 5004 5005
+EXPOSE 7681
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s \
   CMD curl -fs http://127.0.0.1:${WEB_PORT:-7681}/api/health >/dev/null || exit 1

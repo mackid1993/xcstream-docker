@@ -1,6 +1,6 @@
 #!/bin/bash
-# Container start: install or update XCstream once, then run one per provider and
-# serve them all on WEB_PORT.
+# Container start: install or update XCstream once, then run one per provider,
+# each on its own ports, and the web page beside them.
 set -u
 export XC_DATA=/data
 export XC_INSTALL=$XC_DATA/program
@@ -9,12 +9,7 @@ export TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8
 WEB_PORT=${WEB_PORT:-7681}
 PUID=${PUID:-0}
 PGID=${PGID:-0}
-PROVIDERS=${PROVIDERS:-1}
-if ! [[ $PROVIDERS =~ ^[1-9]$ ]]; then
-  echo "[xcstream] PROVIDERS is \"$PROVIDERS\"; it must be a number from 1 to 9"
-  sleep 30; exit 1
-fi
-export PROVIDERS
+export WEB_PORT
 
 if [ "$PUID" != 0 ]; then
   as() { setpriv --reuid="$PUID" --regid="$PGID" --clear-groups -- "$@"; }
@@ -24,17 +19,19 @@ fi
 mine() { mkdir -p "$@" && { [ "$PUID" = 0 ] || chown "$PUID:$PGID" "$@"; }; }
 
 mine "$XC_DATA" "$XC_DATA/XCstream" "$XC_DATA/home" "$XC_RUN"
-[ "$PROVIDERS" -gt 1 ] && mine "$XC_DATA/providers"
-for n in $(seq "$PROVIDERS"); do
-  [ "$n" -gt 1 ] && mine "$XC_DATA/providers/$n" "$XC_DATA/providers/$n/home"
+RUNNING=$(python3 -I /opt/xcweb/providers.py) || exit 1   # "<number> <folder>" of every provider to run
+while read -r n dir; do
+  [ -n "$n" ] || continue
+  [ "$n" -gt 1 ] && mine "$XC_DATA/providers" "$dir" "$dir/home"
   mine "$XC_RUN/$n"
   echo live > "$XC_RUN/$n/want"
   [ "$PUID" = 0 ] || chown "$PUID:$PGID" "$XC_RUN/$n/want"
-done
+done <<< "$RUNNING"
+[ -n "${HOST_IP:-}" ] || echo "[xcstream] HOST_IP is not set, so XCstream puts the container's own address in its playlist"
 
 # After a change of PUID or PGID, hand over what an earlier start left behind.
 if [ "$PUID" != 0 ]; then
-  for f in program XCstream home providers providers.json web-login.json; do
+  for f in program XCstream home providers web-login.json; do
     [ -e "$XC_DATA/$f" ] && find "$XC_DATA/$f" \( ! -uid "$PUID" -o ! -gid "$PGID" \) -exec chown -h "$PUID:$PGID" {} +
   done
 fi
@@ -65,7 +62,6 @@ wait $! || { echo "[xcstream] XCstream could not be installed; retrying in 60 s"
 XC_BIN=$(cat "$XC_RUN/program")
 export XC_BIN
 echo "[xcstream] program:   $XC_BIN"
-echo "[xcstream] providers: $PROVIDERS"
 
 # Then remove the earlier image's program files: exactly the ones its updater
 # recorded as its own. Settings and logs stay.
@@ -82,21 +78,33 @@ os.remove(sys.argv[1])
 P
 fi
 
-# The web server runs every XCstream (through xc-run), each in its own terminal.
-WEB_PORT=$WEB_PORT as python3 -I /opt/xcweb/server.py &
-WEB_PID=$!
+# Every XCstream, each in its own terminal. This is what the container is for;
+# it stops if this ever does.
+as python3 -I /opt/xcweb/terminals.py &
+MAIN=$!
+
+# The web page. XCstream doesn't depend on it: if it stops, only it is started again.
+page() {
+  while true; do
+    as /opt/xcweb/venv/bin/gunicorn --chdir /opt/xcweb --bind "0.0.0.0:$WEB_PORT" \
+      --workers 1 --worker-class gthread --threads 100 --graceful-timeout 3 \
+      --worker-tmp-dir /dev/shm --no-control-socket --log-level warning app:app
+    echo "[xcstream] the web page stopped; starting it again"
+    sleep 2
+  done
+}
+page &
 
 # XCstream writes its own log; mirror each one to `docker logs`.
-for n in $(seq "$PROVIDERS"); do
-  dir=$XC_DATA/XCstream; [ "$n" -gt 1 ] && dir=$XC_DATA/providers/$n
+while read -r n dir; do
+  [ -n "$n" ] || continue
   log=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("log_file") or "")' "$dir/XCstream.json" 2>/dev/null)
-  tag=""; [ "$PROVIDERS" -gt 1 ] && tag="[$n] "
-  tail -n 0 -F "${log:-$dir/XCstream.log}" 2>/dev/null | sed -u "s/^/$tag/" &
-done
+  tail -n 0 -F "${log:-$dir/XCstream.log}" 2>/dev/null | sed -u "s/^/[$n] /" &
+done <<< "$RUNNING"
 
 stop() {
   echo "[xcstream] stopping XCstream"
-  for n in $(seq "$PROVIDERS"); do echo stop > "$XC_RUN/$n/want"; done
+  for w in "$XC_RUN"/*/want; do echo stop > "$w"; done
   # Matched by its settings file, whichever version of the program is running.
   local running="^$XC_INSTALL/.* --config $XC_DATA/"
   pkill -INT -f "$running" 2>/dev/null
@@ -104,19 +112,17 @@ stop() {
     pgrep -f "$running" >/dev/null || break
     if [ "$i" = 5 ]; then   # Setup and first-time setup ignore SIGINT and have nothing to finish
       pkill -TERM -f "^$XC_INSTALL/.* --setup --config $XC_DATA/"
-      for n in $(seq "$PROVIDERS"); do
-        dir=$XC_DATA/XCstream; [ "$n" -gt 1 ] && dir=$XC_DATA/providers/$n
-        [ -f "$dir/XCstream.json" ] || pkill -TERM -f "^$XC_INSTALL/.* --config $dir/"
-      done
+      while read -r n dir; do
+        [ -n "$n" ] && [ ! -f "$dir/XCstream.json" ] && pkill -TERM -f "^$XC_INSTALL/.* --config $dir/"
+      done <<< "$RUNNING"
     fi
     sleep 0.5
   done
   pkill -KILL -f "$running" 2>/dev/null
-  kill "$WEB_PID" 2>/dev/null
   exit 0
 }
 trap stop TERM INT
 
-while kill -0 "$WEB_PID" 2>/dev/null; do sleep 2 & wait $!; done
-echo "[xcstream] web page stopped"
+while kill -0 "$MAIN" 2>/dev/null; do sleep 2 & wait $!; done
+echo "[xcstream] stopped unexpectedly"
 exit 1

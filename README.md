@@ -23,10 +23,11 @@ credit for XCstream goes to him; please read
 
 ## What the container does
 
-- **One XCstream per provider.** Set `PROVIDERS` to how many you have. The container downloads XCstream once and runs a separate copy for each, with its own settings, log and tuners, so XCstream itself works exactly as it does with one.
-- **One page, one port.** Every provider has a tab with its own XCstream terminal, the live screen and Setup, with the keyboard working as in a terminal. Playlists, guides, streams and XCstream's web dashboards are on the same port.
+- **As many providers as you have, up to 40.** XCstream handles one provider. This container downloads it once and runs a separate copy for each of yours, with its own settings, log, tuners and ports.
+- **XCstream is not changed in any way.** Your players connect straight to XCstream's own ports. Nothing in this container sits between them, so what you watch is exactly what XCstream sends.
+- **Its terminal in your browser.** One page has a tab for each provider with XCstream's own Live screen and Setup. The page is separate from XCstream: if it stops, your channels keep playing.
 - **Always the newest XCstream.** It is not in the image. At every start the container checks [XCstream's releases](https://github.com/Xboxilla/XCstream/releases); a newer one is downloaded, checked against the release's `SHA256SUMS`, and tried once before it is put in place. If GitHub can't be reached, the installed copy starts.
-- **The right build for your CPU.** XCstream publishes separate Linux packages for `amd64` and `arm64`. The container picks the one for the machine it runs on and checks that the program and its FFmpeg really are built for it.
+- **For Intel, AMD and ARM.** The container picks XCstream's own package for the machine it runs on.
 
 ## Install
 
@@ -51,9 +52,9 @@ a new file with that exact name:
 #
 # You do not need to edit this file. Every setting lives in .env next to it:
 #   1. Save this file and example.env in one folder, and rename example.env to .env (with the dot).
-#   2. Set PROVIDERS, PUID, PGID and TZ in .env.
+#   2. Set HOST_IP, your providers and their ports, PUID, PGID and TZ in .env.
 #   3. Start it from that folder:  docker compose up -d
-#   4. Open http://<docker-host-ip>:7681 in a browser and set up each provider.
+#   4. Open http://<HOST_IP>:7681 in a browser and set up each provider.
 
 services:
   xcstream: # The compose file stays as is; your values go in .env
@@ -62,15 +63,11 @@ services:
     restart: unless-stopped # Comes back by itself after a crash or a reboot, unless you stopped it on purpose
     stop_grace_period: 30s # Time for XCstream to shut down cleanly
 
-    # ── Network ─────────────────────────────────────────────────────────────
-    ports:
-      - "${HOST_PORT:-7681}:7681" # The one port for everything: the web page, and every provider's playlist, guide, streams and dashboard
-
     # ── Settings ────────────────────────────────────────────────────────────
     env_file:
-      - .env # Every line of .env reaches the container, so any setting described there works without touching this file
+      - .env # Every line of .env reaches the container: your providers, their ports and everything else
     environment:
-      PROVIDERS: "${PROVIDERS:-1}" # How many IPTV providers you have, 1 to 9. Each gets its own XCstream. Left alone it is 1
+      HOST_IP: "${HOST_IP:?Set HOST_IP in .env to this machine's address}" # XCstream puts this address in its playlist, so your players can find it
       PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
       PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
@@ -80,6 +77,92 @@ services:
     # ── Storage ─────────────────────────────────────────────────────────────
     volumes:
       - ${DATA_DIR:-./data}:/data # Everything XCstream keeps: the program, each provider's settings and log, and its data. Left alone it is a data folder next to this file. Created on first start
+
+    # ── Network ─────────────────────────────────────────────────────────────
+    ports:
+      - "${UI_PORT:-7681}:7681" # The web page
+      # Your providers' ports: 40 slots of two, filled from .env. A slot left out of .env opens nothing
+      # new (it falls back to provider 1's ports, which are already open).
+      - "${STREAM_PORT_1:-5004}:${STREAM_PORT_1:-5004}"
+      - "${PLAYLIST_PORT_1:-5005}:${PLAYLIST_PORT_1:-5005}"
+      - "${STREAM_PORT_2:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_2:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_2:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_2:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_3:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_3:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_3:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_3:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_4:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_4:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_4:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_4:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_5:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_5:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_5:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_5:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_6:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_6:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_6:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_6:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_7:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_7:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_7:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_7:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_8:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_8:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_8:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_8:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_9:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_9:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_9:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_9:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_10:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_10:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_10:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_10:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_11:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_11:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_11:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_11:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_12:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_12:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_12:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_12:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_13:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_13:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_13:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_13:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_14:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_14:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_14:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_14:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_15:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_15:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_15:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_15:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_16:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_16:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_16:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_16:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_17:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_17:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_17:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_17:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_18:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_18:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_18:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_18:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_19:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_19:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_19:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_19:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_20:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_20:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_20:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_20:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_21:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_21:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_21:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_21:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_22:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_22:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_22:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_22:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_23:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_23:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_23:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_23:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_24:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_24:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_24:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_24:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_25:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_25:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_25:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_25:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_26:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_26:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_26:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_26:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_27:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_27:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_27:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_27:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_28:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_28:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_28:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_28:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_29:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_29:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_29:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_29:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_30:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_30:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_30:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_30:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_31:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_31:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_31:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_31:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_32:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_32:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_32:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_32:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_33:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_33:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_33:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_33:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_34:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_34:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_34:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_34:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_35:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_35:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_35:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_35:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_36:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_36:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_36:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_36:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_37:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_37:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_37:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_37:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_38:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_38:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_38:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_38:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_39:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_39:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_39:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_39:-${PLAYLIST_PORT_1:-5005}}"
+      - "${STREAM_PORT_40:-${STREAM_PORT_1:-5004}}:${STREAM_PORT_40:-${STREAM_PORT_1:-5004}}"
+      - "${PLAYLIST_PORT_40:-${PLAYLIST_PORT_1:-5005}}:${PLAYLIST_PORT_40:-${PLAYLIST_PORT_1:-5005}}"
 ```
 
 </details>
@@ -93,10 +176,10 @@ services:
 # =====================================================================================================
 # How to use this file:
 #   1. Save it in the same folder as docker-compose.yml and name it exactly .env (with the dot).
-#   2. Set PROVIDERS, PUID, PGID and TZ below. Every other line works as it is.
+#   2. Set HOST_IP, your providers, PUID, PGID and TZ below. Every other line works as it is.
 #   3. Start XCstream from that folder with:  docker compose up -d
-#   4. Open http://<docker-host-ip>:7681 in a browser, for example http://192.168.1.50:7681 , name your
-#      providers and press Set up on each one.
+#   4. Open http://<HOST_IP>:7681 in a browser, for example http://192.168.1.50:7681 , and press
+#      Set up on each provider.
 #
 # This is the only file you edit; docker-compose.yml stays as it is.
 # Put each value right after the = sign, with no quotes and nothing after it: a # after a value
@@ -109,12 +192,38 @@ services:
 # PART 1: start here
 # #####################################################################################################
 
-# ----- PROVIDERS -------------------------------------------------------------------------------------
-# How many IPTV providers you have, 1 to 9. Each one gets its own XCstream and its own tab on the page.
-# You can change this later. Lowering it stops the extra ones and keeps their settings, so raising it
-# again brings them back.
-# Default: 1
-PROVIDERS=1
+# ----- HOST_IP  [REQUIRED] ---------------------------------------------------------------------------
+# The address of the machine that runs Docker. XCstream puts it in its playlist, so without it your
+# players can't find the channels.
+# Find it with  hostname -I  on Linux, in your router's device list, or in your NAS's network settings.
+# Example: HOST_IP=192.168.1.50
+HOST_IP=
+
+
+# ----- Your providers --------------------------------------------------------------------------------
+# Three lines for each provider, with the same number at the end:
+#   PROVIDER_1       its name. Call it anything you like.
+#   STREAM_PORT_1    the port its channels play from.
+#   PLAYLIST_PORT_1  the port its playlist, guide and dashboard are on.
+#
+# Any two free ports will do, in any order. Every port here must be different.
+# To see which ports are already taken on this machine:
+#   docker ps --format "{{.Names}}: {{.Ports}}"   what your other containers use
+#   ss -ltn                                       everything, on Linux (look at Local Address:Port)
+#   lsof -nP -iTCP -sTCP:LISTEN                   everything, on a Mac
+# If a number isn't in those lists, it is free. If you pick a taken one, docker compose up -d says
+# "port is already allocated"; change it here and run it again.
+#
+# To add a provider, add the next three lines and run  docker compose up -d  again. To remove one,
+# delete its three lines; its settings are kept in case you add it back under the same number.
+# There is room for 40.
+PROVIDER_1=My provider
+STREAM_PORT_1=5004
+PLAYLIST_PORT_1=5005
+
+#PROVIDER_2=My other provider
+#STREAM_PORT_2=5104
+#PLAYLIST_PORT_2=5105
 
 
 # ----- TZ --------------------------------------------------------------------------------------------
@@ -163,11 +272,10 @@ PGID=1000
 DATA_DIR=./data
 
 
-# ----- HOST_PORT -------------------------------------------------------------------------------------
-# The port on this machine for the web page and for your players. Change it only if something else
-# already uses 7681, for example HOST_PORT=8681. The links on the page follow it by themselves.
+# ----- UI_PORT ---------------------------------------------------------------------------------------
+# The port for the web page. Change it only if something else already uses 7681.
 # Default: 7681
-HOST_PORT=7681
+UI_PORT=7681
 
 
 # #####################################################################################################
@@ -178,8 +286,9 @@ HOST_PORT=7681
 # A login for the web page.
 #   false  no login. Anyone on your network can open the page.
 #   true   the page asks for a user name and password. You create them the first time you open it, so
-#          open it right after you turn this on. Then copy the playlist and guide links to your
-#          players again: with a login on, each link ends in a key.
+#          open it right after you turn this on.
+# The login is for the web page only. The providers' ports have no login, so keep them on your own
+# network.
 # Default: false
 WEB_LOGIN=false
 
@@ -196,11 +305,12 @@ IMAGE_TAG=latest
 
 </details>
 
-**3. Edit `.env`.** Four settings matter:
+**3. Edit `.env`:**
 
 | Setting | What to put |
 |---|---|
-| `PROVIDERS` | How many IPTV providers you have. |
+| `HOST_IP` | The address of the machine that runs Docker, for example `192.168.1.50`. |
+| `PROVIDER_1`, `STREAM_PORT_1`, `PLAYLIST_PORT_1` | A name for your provider and two free ports. Add three more lines, ending in `_2`, for the next one. |
 | `PUID` and `PGID` | The user and group that own the files. The usual values are listed in the file. |
 | `TZ` | Your time zone, for example `America/New_York`. |
 
@@ -210,15 +320,46 @@ IMAGE_TAG=latest
 docker compose up -d
 ```
 
-**5. Open the page** at `http://<docker-host-ip>:7681`, for example
-`http://192.168.1.50:7681`.
+If it says a port is already allocated, something else is using it. Pick
+another one; see [Choosing ports](#choosing-ports).
 
-**6. Set up each provider.** Type a name for it and press **Set up**.
-XCstream asks where your channels come from, checks your answers, saves them
-and starts. The provider turns green when it is running.
+**5. Open the page** at `http://<HOST_IP>:7681`.
+
+**6. Set up each provider.** Press **Set up**. XCstream asks where your
+channels come from, checks your answers, saves them and starts. The provider
+turns green when it is running.
 
 **7. Add it to your player.** Copy the provider's **Playlist** link, and its
 **Guide** link if you gave XCstream a guide, from the Providers page.
+
+## Choosing ports
+
+Each provider needs two ports of its own, because each one is a whole
+XCstream: one port for the streams, and one for its playlist, guide and
+dashboard. You pick them in `.env`. Any number from 1024 to 65535 works if
+nothing else on the machine uses it.
+
+To see what is taken:
+
+```bash
+docker ps --format "{{.Names}}: {{.Ports}}"   # your other containers
+ss -ltn                                       # everything, on Linux
+lsof -nP -iTCP -sTCP:LISTEN                   # everything, on a Mac
+```
+
+A number that isn't in those lists is free. An easy pattern is 100 apart:
+
+| Provider | `STREAM_PORT` | `PLAYLIST_PORT` |
+|---|---|---|
+| 1 | `5004` | `5005` |
+| 2 | `5104` | `5105` |
+| 3 | `5204` | `5205` |
+
+The compose file has room for **40 providers**. If you need more, add lines to
+it in the same pattern and raise `MOST` in `rootfs/opt/xcweb/providers.py`.
+
+The ports in `.env` always win. XCstream's own Setup may show other numbers
+under Network; leave those alone.
 
 ## Using it
 
@@ -234,46 +375,19 @@ them switches between XCstream's screens:
 
 Inside a screen, use the keyboard exactly as XCstream asks. **Ctrl+C** on
 the live screen stops that XCstream; it starts again by itself after a few
-seconds, and the other providers keep going. Several browsers can watch at
-once, and a tab opened later shows the current screen.
+seconds, and the other providers keep going.
 
 To go through XCstream's first-time setup again, use **Run setup again** on
-the Providers page. Its
-settings are backed up first, and put back if you don't finish.
+the Providers page. Your settings are backed up first, and put back if you
+don't finish.
 
 ### Links
 
-A provider's links are made from its name. For one named "My TV":
-
 | Link | What it is |
 |---|---|
-| `http://<docker-host-ip>:7681/my-tv/playlist.m3u` | Its playlist, for your player. |
-| `http://<docker-host-ip>:7681/my-tv/epg.xml` | Its guide, if you gave XCstream one. |
-| `http://<docker-host-ip>:7681/my-tv/dashboard` | XCstream's dashboard. |
-
-The streams in the playlist use the same address and port, whichever address
-the player used to get it, so there is no Advertised Host to set. If you
-rename a provider, its old links keep working.
-
-Inside XCstream you will see other addresses, such as `172.17.0.2:5005`.
-Those are the container's own; use the links above instead.
-
-### XCstream's own ports
-
-Each XCstream still has its own two ports inside the container. You only need
-them for something that must talk to XCstream directly, such as HDHomeRun or
-Direct. To open them, add them under `ports:` in `docker-compose.yml`, for
-example `- "5004:5004"` and `- "5005:5005"`:
-
-| Provider | Streams | Dashboard and playlist |
-|---|---|---|
-| 1 | `5004` | `5005` |
-| 2 | `5104` | `5105` |
-| 3 | `5204` | `5205` |
-
-and so on, 100 apart. Provider 1's can be changed in its Setup. The others
-are fixed, whatever their Setup shows. If you move provider 1 onto a port
-another provider uses, restart the container.
+| `http://<HOST_IP>:<PLAYLIST_PORT>/playlist.m3u` | The playlist, for your player. |
+| `http://<HOST_IP>:<PLAYLIST_PORT>/epg.xml` | The guide, if you gave XCstream one. |
+| `http://<HOST_IP>:<PLAYLIST_PORT>/dashboard` | XCstream's dashboard. |
 
 ### M3U and XMLTV files
 
@@ -293,20 +407,16 @@ data/
 ├── providers/
 │   ├── 2/             # provider 2: XCstream.json, XCstream.log and home/
 │   └── 3/             # provider 3, and so on
-├── providers.json     # the providers' names
 └── web-login.json     # only with WEB_LOGIN=true: the page's login (hashed)
 ```
 
-Lowering `PROVIDERS` stops the extra ones and keeps their folders, so raising
-it again brings them back as they were.
+XCstream's log also appears in `docker logs xcstream`, with the provider's
+number in front.
 
-XCstream's log also appears in `docker logs xcstream`, with `[1]`, `[2]` and
-so on in front when there is more than one provider.
-
-**Coming from an earlier version of this image?** Nothing to do. Your settings
-and log stay where they are and become provider 1; only the program moves to
-`program/`. Ports `5004` and `5005` still work if your compose file publishes
-them.
+**Coming from an earlier version of this image?** Your old compose file keeps
+working. Your settings and log stay where they are and are provider 1; only
+the program moves to `program/`. To add more providers, switch to the two
+files above.
 
 ## Settings for the container
 
@@ -314,11 +424,14 @@ These go in `.env`. After a change, run `docker compose up -d`.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `PROVIDERS` | `1` | How many providers you have, 1 to 9. |
+| `HOST_IP` | none, you must set it | The address of the machine that runs Docker. XCstream puts it in its playlist. |
+| `PROVIDER_1` to `PROVIDER_40` | none | A provider's name. |
+| `STREAM_PORT_1` to `STREAM_PORT_40` | none | The port that provider's channels play from. |
+| `PLAYLIST_PORT_1` to `PLAYLIST_PORT_40` | none | The port its playlist, guide and dashboard are on. |
+| `UI_PORT` | `7681` | The port for the web page. |
 | `PUID` / `PGID` | `1000` / `1000` | The user and group XCstream runs as, which own the data folder. The usual values are listed in `example.env`. |
 | `TZ` | `UTC` | Time zone for XCstream's log. |
 | `DATA_DIR` | `./data` | The folder that holds everything XCstream keeps. |
-| `HOST_PORT` | `7681` | The port for the page and your players. |
 | `WEB_LOGIN` | `false` | `true` puts a login on the web page. See [Login](#login). |
 | `IMAGE_TAG` | `latest` | Which build of this image to pull. Dated tags (`YYYY.MM.DD-N`) stay on one build. |
 
@@ -371,10 +484,8 @@ The password is never stored, only a salted scrypt hash, in
 - **Turn the login off:** set `WEB_LOGIN=false` in `.env` and `docker compose up -d`.
   The saved login stays in `web-login.json` for when you turn it back on.
 
-Players can't sign in, so with the login on, each playlist and guide link ends
-in a key (`?key=...`). Copy the links again from the Providers page after you
-turn it on. The login covers this page's port only. XCstream's own ports have
-no login; keep them on your local network.
+The login is for this page only. The providers' own ports have no login, as in
+XCstream itself; keep them on your local network.
 
 ## Advanced
 
@@ -416,4 +527,6 @@ XCstream.
 The files in this repository are under the [MIT license](LICENSE), except
 XCstream's logo, which is Eyal Benedek's and is used here to identify his
 program. The browser terminal uses [xterm.js](https://github.com/xtermjs/xterm.js) (MIT),
-downloaded when the image is built; see [NOTICE](NOTICE).
+and the page runs on [Gunicorn](https://gunicorn.org) (MIT) and
+[Flask](https://flask.palletsprojects.com) (BSD), downloaded when the image is
+built; see [NOTICE](NOTICE).

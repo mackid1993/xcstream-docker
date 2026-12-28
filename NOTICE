@@ -25,5 +25,9 @@ Downloaded into the image when it is built:
   https://github.com/xtermjs/xterm.js (pinned by SHA-256 in the Dockerfile).
   Their license texts are in the image, in /opt/xcweb/licenses.
 
+- Gunicorn (MIT), Flask and its Pallets libraries (BSD-3-Clause), Flask-Sock and
+  simple-websocket (MIT), installed from PyPI. Their license texts are in the
+  image, in /opt/xcweb/venv.
+
 The image is built on Ubuntu 24.04 and its packages (python3, tzdata,
 fonts-dejavu-core and others), each under its own license.
