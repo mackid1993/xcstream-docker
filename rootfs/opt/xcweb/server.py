@@ -9,7 +9,7 @@ screen is altered. XCstream itself is never modified.
 
 A browser that stops reading (closed tab, dead network) is dropped instead of
 being waited for, so a stuck viewer can never stall XCstream."""
-import base64, contextlib, fcntl, glob, hashlib, hmac, ipaddress, json, os, pty, queue, re, secrets, select, signal, socket, struct, sys, termios, threading, time
+import base64, contextlib, fcntl, hashlib, hmac, ipaddress, json, os, pty, queue, re, secrets, select, signal, socket, struct, sys, termios, threading, time
 import http.client
 from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -20,6 +20,10 @@ STATIC = os.path.join(HERE, "static")
 DATA = os.environ.get("XC_DATA", "/data")
 RUN = os.environ.get("XC_RUN", "/run/xc")
 PROGRAM = os.environ.get("XC_INSTALL", "/data/program")
+try:
+    IMAGE = open(os.path.join(HERE, "VERSION")).read().strip() or "local"
+except OSError:
+    IMAGE = "local"
 COUNT = int(os.environ.get("PROVIDERS", "1"))   # checked by xc-entrypoint
 PORT = int(os.environ.get("WEB_PORT", "7681"))
 LOGIN_ON = os.environ.get("WEB_LOGIN", "false").strip().lower() in ("1", "true", "yes", "on")
@@ -213,10 +217,13 @@ class Provider:
         self.run = os.path.join(RUN, str(n))
         self.term = None
         self.quiet_since = None
+        self.fixed = None
 
     def ports(self):
         """(streams, dashboard). Provider 1 uses what its Setup says. The others
-        get fixed ports of their own, 100 apart, so no two can collide."""
+        get ports of their own, 100 apart, settled when they start."""
+        if self.fixed:
+            return self.fixed
         d = {}
         try:
             d = json.load(open(PROVIDERS[0].cfg))
@@ -244,7 +251,8 @@ class Provider:
     def start(self):
         env = dict(os.environ, HOME=self.home, XC_CONFIG=self.cfg, XC_RUN=self.run, XC_PROVIDER=str(self.n))
         if self.n > 1:
-            env["XC_PROXY_PORT"], env["XC_DASHBOARD_PORT"] = map(str, self.ports())
+            self.fixed = self.ports()
+            env["XC_PROXY_PORT"], env["XC_DASHBOARD_PORT"] = map(str, self.fixed)
         self.term = Terminal([CHILD], env, lambda: self.wanted() == "stop")
 
     def wanted(self):
@@ -277,14 +285,14 @@ class Provider:
         if procs and self.listening():
             self.quiet_since = None
             return "live"
-        # Running without its ports open. That is normal for a moment, but it
-        # stays that way when XCstream can't use its saved settings (a playlist
-        # that is gone, say) and has opened its own setup instead.
+        # Running without its ports open. That is normal while it loads its
+        # source. It stays that way when XCstream can't use its saved settings
+        # (a playlist that is gone, say) and has opened its own setup instead.
         if not procs:
             self.quiet_since = None
             return "starting"
         self.quiet_since = self.quiet_since or time.time()
-        return "asking" if time.time() - self.quiet_since > 15 else "starting"
+        return "asking" if time.time() - self.quiet_since > 60 else "starting"
 
     def listening(self):
         port = f":{self.ports()[1]:04X}"
@@ -298,7 +306,7 @@ class Provider:
 
     def redoing(self):
         """First-time setup is running again; its old settings are waiting in a backup."""
-        return not os.path.exists(self.cfg) and bool(glob.glob(glob.escape(self.cfg) + ".bak-*"))
+        return not os.path.exists(self.cfg) and os.path.exists(self.cfg + ".redo")
 
     def switch(self, mode):
         # Setup and first-time setup ignore SIGINT and have nothing to finish,
@@ -342,6 +350,7 @@ class Names:
     FILE = os.path.join(DATA, "providers.json")
     RESERVED = {"api", "ws", "login"}
     lock = threading.Lock()
+    spare_key = secrets.token_urlsafe(12)   # only if the file can't be used
 
     @classmethod
     def load(cls):
@@ -361,6 +370,8 @@ class Names:
 
     @classmethod
     def _write(cls, d):
+        if os.path.exists(cls.FILE):
+            open(cls.FILE).close()   # never replace a file we can't read
         fd = os.open(cls.FILE + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
             json.dump(d, f, indent=2)
@@ -373,7 +384,10 @@ class Names:
             d = cls.load()[0]
             if not d.get("key"):
                 d["key"] = secrets.token_urlsafe(12)
-                cls._write(d)
+                try:
+                    cls._write(d)
+                except OSError:
+                    return cls.spare_key
             return d["key"]
 
     @classmethod
@@ -384,8 +398,9 @@ class Names:
             for n, name in names.items():
                 name = " ".join(str(name).split())
                 slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-                if not slug or len(name) > 40:
-                    return "A name needs at least one letter or number, and at most 40 characters."
+                if not name or len(name) > 40:
+                    return "A name can be 1 to 40 characters."
+                slug = slug or f"provider-{n}"   # a name without any a-z or 0-9
                 if slug in cls.RESERVED:
                     return f"\u201c{name}\u201d is used by the page itself. Pick another name."
                 old = [s for s in now[n]["old"] + [now[n]["slug"]] if s != slug]
@@ -396,7 +411,10 @@ class Names:
             for n in names:
                 saved[str(n)] = {k: now[n][k] for k in ("name", "slug", "old")}
             d["providers"] = saved
-            cls._write(d)
+            try:
+                cls._write(d)
+            except OSError:
+                return "The names could not be saved. Check who owns providers.json in the data folder."
             return None
 
     @classmethod
@@ -429,6 +447,12 @@ class Login:
             return d if d.get("username") and d.get("hash") and d.get("secret") else None
         except (OSError, ValueError):
             return None
+
+    @staticmethod
+    def exists():
+        """An account was made, even if its file can't be read just now. A new
+        one can only be created once that file is gone."""
+        return os.path.lexists(LOGIN_FILE)
 
     @staticmethod
     def _hash(password, salt):
@@ -520,13 +544,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send(401, json.dumps({"error": "sign in first"}))
         return False
 
-    def send(self, code, body, ctype="application/json", cookie=None):
+    def send(self, code, body, ctype="application/json", cookie=None, extra=()):
         if isinstance(body, str):
             body = body.encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for k, v in extra:
+            self.send_header(k, v)
         if cookie is not None:
             secure = "; Secure" if self.headers.get("X-Forwarded-Proto", "") == "https" else ""
             age = Login.DAYS * 86400 if cookie else 0
@@ -542,6 +568,8 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             n = 0
+        if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
         if n > 65536:
             self.close_connection = True
             return b""
@@ -560,6 +588,8 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self):
+        self.headers_sent = False
+        self.read_body()
         path = self.path.split("?", 1)[0]
         first, _, rest = path.lstrip("/").partition("/")
         if rest and first not in Names.RESERVED:
@@ -575,12 +605,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             names = Names.load()[2]
             return self.send(200, json.dumps({
-                "key": Names.key() if LOGIN_ON else "",
+                "key": Names.key() if LOGIN_ON else "", "image": IMAGE,
                 "providers": [{"n": p.n, "name": names[p.n]["name"], "slug": names[p.n]["slug"],
                                "named": names[p.n]["named"], "mode": p.mode(), "redoing": p.redoing()} for p in PROVIDERS]}))
         if path == "/api/login-state":
             user = self.signed_in()
-            return self.send(200, json.dumps({"enabled": LOGIN_ON, "configured": bool(LOGIN_ON and Login.load()),
+            return self.send(200, json.dumps({"enabled": LOGIN_ON, "configured": bool(LOGIN_ON and Login.exists()),
                                               "signed_in": bool(user), "username": user}))
         if path == "/":
             path = "/index.html"
@@ -640,7 +670,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, json.dumps({"error": "Enter a user name and a password of at least 8 characters."}))
             with Login.lock:
                 if path == "/api/login-setup":
-                    if Login.load():
+                    if Login.exists():
                         return self.send(409, json.dumps({"error": "A login already exists. Sign in instead."}))
                 else:
                     if Login.throttled(ip):
@@ -649,6 +679,9 @@ class Handler(BaseHTTPRequestHandler):
                     acct = None
                     if cur and Login.check(cur["username"], str(d.get("current_password", ""))):
                         acct = Login.save(user, pw)  # a new secret also signs out every other browser
+                        for p in PROVIDERS:          # and closes the terminals they have open
+                            for viewer in list(p.term.clients):
+                                viewer.close()
                 if path == "/api/login-setup":
                     acct = Login.save(user, pw)
             if not acct:
@@ -660,10 +693,10 @@ class Handler(BaseHTTPRequestHandler):
     # ---- /<provider>/...: that XCstream's own playlist, guide, streams and dashboard
     def provider(self, p, path):
         query = parse_qsl(urlsplit(self.path).query, keep_blank_values=True)
-        page = path in ("/", "/dashboard") or path.startswith("/api/")
+        for_players = path in ("/playlist.m3u", "/epg.xml") or path.startswith("/watch/")   # all a key opens
         if LOGIN_ON and not self.signed_in():
             given = dict(query).get("key", "")
-            if page or not hmac.compare_digest(given.encode(), Names.key().encode()):
+            if not for_players or not hmac.compare_digest(given.encode(), Names.key().encode()):
                 if path == "/dashboard":
                     self.send_response(302)
                     self.send_header("Location", "/login")
@@ -674,7 +707,7 @@ class Handler(BaseHTTPRequestHandler):
         if LOGIN_ON:
             query = [(k, v) for k, v in query if k != "key"]
         streams, dash = p.ports()
-        stream = path == "/direct" or path.startswith(("/watch/", "/direct/"))
+        stream = path.startswith("/watch/")
         host = p.address()
         # XCstream tells players apart by address. Behind this relay they would
         # all be 127.0.0.1, so each gets its own loopback address instead.
@@ -750,12 +783,15 @@ class Handler(BaseHTTPRequestHandler):
                     body = self.playlist(p, slug, body)
                 else:  # his page asks for /api/...; from here that is /<provider>/api/...
                     body = re.sub(rb"""(["'`])/(?=api/)""", lambda m: m[1] + b"/" + slug.encode() + b"/", body)
-                return self.send(200, body, r.getheader("Content-Type"))
+                keep = ("content-security-policy", "x-frame-options", "x-content-type-options", "referrer-policy")
+                return self.send(200, body, r.getheader("Content-Type"), extra=[(k, v) for k, v in r.getheaders() if k.lower() in keep])
             self.send_response(r.status)
+            rewritten = r.status == 200 and path in ("/", "/dashboard", "/playlist.m3u")   # HEAD: our copy's size differs
             for k, v in r.getheaders():
-                if k.lower() not in ("connection", "keep-alive", "transfer-encoding", "server", "date"):
+                if k.lower() not in ("connection", "keep-alive", "transfer-encoding", "server", "date") \
+                        and not (rewritten and k.lower() == "content-length"):
                     self.send_header(k, v)
-            if r.getheader("Content-Length") is None:
+            if rewritten or r.getheader("Content-Length") is None:
                 self.send_header("Connection", "close")
                 self.close_connection = True
             self.end_headers()
@@ -774,6 +810,10 @@ class Handler(BaseHTTPRequestHandler):
         return re.sub(rb'http://[^/\s"]+:%d/epg\.xml' % dash, lambda m: base + b"/epg.xml" + key, body)
 
     def websocket(self):
+        # A browser says which page is connecting. Only this one may.
+        origin = self.headers.get("Origin")
+        if origin and urlsplit(origin).netloc not in (self.headers.get("Host"), self.headers.get("X-Forwarded-Host")):
+            return self.send(403, json.dumps({"error": "not from this page"}))
         n = dict(parse_qsl(urlsplit(self.path).query)).get("provider", "1")
         term = next((p.term for p in PROVIDERS if str(p.n) == n), None)
         if not term:

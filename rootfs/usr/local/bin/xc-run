@@ -31,6 +31,17 @@ setwant() { echo "$1" > "$RUN/want.tmp" && mv "$RUN/want.tmp" "$RUN/want"; }
 # so XCstream still receives SIGINT normally).
 trap ':' INT
 
+# While first-time setup runs again, $CFG.redo names the backup of the settings
+# it replaces. They come back if it ends without saving, even if the container
+# was stopped in the middle.
+put_back() {
+  [ -f "$CFG.redo" ] || return 1
+  local bak; bak=$(cat "$CFG.redo")
+  if [ ! -f "$CFG" ] && [ -f "$bak" ]; then mv "$bak" "$CFG" && rm -f "$CFG.redo"; return 0; fi
+  rm -f "$CFG.redo"; return 1
+}
+put_back
+
 while true; do
   w=$(want)
   [ "$w" = stop ] && exit 0
@@ -48,15 +59,13 @@ while true; do
       ;;
     initial)
       setwant live
-      bak=""
       if [ -f "$CFG" ]; then
         bak="$CFG.bak-$(date +%Y%m%d-%H%M%S)"
-        mv "$CFG" "$bak"
+        echo "$bak" > "$CFG.redo" && mv "$CFG" "$bak"
       fi
       # XCstream's own Initial Setup; after saving it waits for Enter and launches.
       "$BIN" --config "$CFG"
-      if [ ! -f "$CFG" ] && [ -n "$bak" ]; then
-        mv "$bak" "$CFG"
+      if put_back; then
         printf '\n  Initial Setup was not finished; the previous settings are back.\n'
         sleep 2
       fi

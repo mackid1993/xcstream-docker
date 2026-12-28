@@ -57,7 +57,7 @@ a new file with that exact name:
 
 services:
   xcstream: # The compose file stays as is; your values go in .env
-    image: ghcr.io/mackid1993/xcstream-docker:${IMAGE_TAG:-latest} # latest follows every new build. Set IMAGE_TAG to a dated tag to stay on one build
+    image: ghcr.io/mackid1993/xcstream-docker:${IMAGE_TAG:-latest} # latest follows every new build. Set IMAGE_TAG to a dated tag (YYYY.MM.DD-N) to stay on one build
     container_name: xcstream
     restart: unless-stopped # Comes back by itself after a crash or a reboot, unless you stopped it on purpose
     stop_grace_period: 30s # Time for XCstream to shut down cleanly
@@ -71,8 +71,8 @@ services:
       - .env # Every line of .env reaches the container, so any setting described there works without touching this file
     environment:
       PROVIDERS: "${PROVIDERS:-1}" # How many IPTV providers you have, 1 to 9. Each gets its own XCstream. Left alone it is 1
-      PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000, the first user on most Linux systems. Unraid is 99
-      PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000. Unraid is 100
+      PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
+      PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
       WEB_LOGIN: "${WEB_LOGIN:-false}" # true puts a login on the web page. Left alone it is false
       # XCstream's own settings (your provider, tuners, buffering and so on) are made on the web page, not here.
@@ -136,10 +136,14 @@ TZ=UTC
 # and copy them, e.g.  uid=1000(alex) gid=1000(alex)  gives PUID=1000 and PGID=1000.
 #
 # Usual values:
-#   Plain Linux    PUID=1000  PGID=1000   (the first user you created)
-#   Unraid         PUID=99    PGID=100    (nobody / users)
-#   Synology       PUID=1026  PGID=100    (the first user; check with id over SSH)
-#   TrueNAS SCALE  PUID=568   PGID=568    (the built-in apps user)
+#   Linux                  PUID=1000  PGID=1000   (Debian, Ubuntu, Fedora, Raspberry Pi OS: the first user)
+#   Unraid                 PUID=99    PGID=100    (nobody / users)
+#   Synology               PUID=1026  PGID=100    (the first user; check with id)
+#   QNAP                   PUID=500   PGID=100    (the first user you create; check with id)
+#   TrueNAS SCALE          PUID=568   PGID=568    (the built-in apps user)
+#   OpenMediaVault         PUID=1000  PGID=100    (the first user / users)
+#   CasaOS, ZimaOS         PUID=1000  PGID=1000   (the first user)
+#   Docker Desktop         PUID=1000  PGID=1000   (macOS and Windows; the numbers hardly matter there)
 #
 # 0 runs XCstream as root, which its author advises against.
 # Default: 1000 and 1000
@@ -154,10 +158,7 @@ PGID=1000
 # ----- DATA_DIR --------------------------------------------------------------------------------------
 # The folder on this machine that holds everything XCstream keeps. Back it up.
 # A relative path counts from the folder the compose file is in. It is created on first start.
-# Examples:
-#   Linux:     DATA_DIR=/opt/xcstream
-#   Unraid:    DATA_DIR=/mnt/user/appdata/xcstream
-#   Synology:  DATA_DIR=/volume1/docker/xcstream
+# Example: DATA_DIR=/opt/xcstream
 # Default: ./data (a data folder next to the compose file)
 DATA_DIR=./data
 
@@ -186,9 +187,9 @@ WEB_LOGIN=false
 # ----- IMAGE_TAG -------------------------------------------------------------------------------------
 # Which build of this Docker image to pull. This is not XCstream's version: the newest XCstream is
 # installed every time the container starts.
-#   latest      the newest build; docker compose pull fetches new ones.
-#   a dated tag one build, kept until you change this line. The tags are listed at
-#               https://github.com/mackid1993/xcstream-docker/pkgs/container/xcstream-docker
+#   latest        the newest build; docker compose pull fetches new ones.
+#   YYYY.MM.DD-N  one dated build, for example 2026.12.27-2, kept until you change this line.
+# The one you are running is shown in the corner of the page.
 # Default: latest
 IMAGE_TAG=latest
 ```
@@ -200,7 +201,7 @@ IMAGE_TAG=latest
 | Setting | What to put |
 |---|---|
 | `PROVIDERS` | How many IPTV providers you have. |
-| `PUID` and `PGID` | `1000` and `1000` on most Linux systems, `99` and `100` on Unraid. |
+| `PUID` and `PGID` | The user and group that own the files. The usual values are listed in the file. |
 | `TZ` | Your time zone, for example `America/New_York`. |
 
 **4. Start it.** In that folder, run:
@@ -227,7 +228,7 @@ them switches between XCstream's screens:
 | Button | What it shows |
 |---|---|
 | **Live** | XCstream's live screen: tuners, channels, recoveries, recent events. |
-| **Setup** | Every XCstream setting. Save with **S**; leaving without saving discards changes. |
+| **Setup** | Every XCstream setting. Save with **S**, then **Enter**; leaving without saving discards changes. |
 | **Copy playlist link** | The link to give your player. |
 | **Dashboard** | XCstream's own web dashboard, in a new tab. XCstream runs it only while the Live screen is up. |
 
@@ -271,7 +272,8 @@ example `- "5004:5004"` and `- "5005:5005"`:
 | 3 | `5204` | `5205` |
 
 and so on, 100 apart. Provider 1's can be changed in its Setup. The others
-are fixed so that no two can collide, whatever their Setup shows.
+are fixed, whatever their Setup shows. If you move provider 1 onto a port
+another provider uses, restart the container.
 
 ### M3U and XMLTV files
 
@@ -313,12 +315,12 @@ These go in `.env`. After a change, run `docker compose up -d`.
 | Variable | Default | What it does |
 |---|---|---|
 | `PROVIDERS` | `1` | How many providers you have, 1 to 9. |
-| `PUID` / `PGID` | `1000` / `1000` | The user and group XCstream runs as, which own the data folder. On Unraid use `99` / `100`. |
+| `PUID` / `PGID` | `1000` / `1000` | The user and group XCstream runs as, which own the data folder. The usual values are listed in `example.env`. |
 | `TZ` | `UTC` | Time zone for XCstream's log. |
 | `DATA_DIR` | `./data` | The folder that holds everything XCstream keeps. |
 | `HOST_PORT` | `7681` | The port for the page and your players. |
 | `WEB_LOGIN` | `false` | `true` puts a login on the web page. See [Login](#login). |
-| `IMAGE_TAG` | `latest` | Which build of this image to pull. |
+| `IMAGE_TAG` | `latest` | Which build of this image to pull. Dated tags (`YYYY.MM.DD-N`) stay on one build. |
 
 XCstream's own settings are set in XCstream (the **Setup** button) and kept
 in `XCstream.json`. XCstream also reads `XC_...` environment variables, which
@@ -377,24 +379,6 @@ no login; keep them on your local network.
 ## Advanced
 
 <details>
-<summary>Logo for your Docker dashboard</summary>
-
-XCstream's logo, for dashboards and stacks:
-
-```
-https://raw.githubusercontent.com/mackid1993/xcstream-docker/main/logo.png
-```
-
-On Unraid's Compose Manager, add it to the service in the compose file:
-
-```yaml
-    labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/mackid1993/xcstream-docker/main/logo.png"
-```
-
-</details>
-
-<details>
 <summary>Build the image yourself</summary>
 
 In a copy of this repository, with your `.env` in it:
@@ -408,6 +392,10 @@ Compose uses the image you built as long as you don't run
 `docker compose pull`.
 
 </details>
+
+## Logo
+
+https://raw.githubusercontent.com/mackid1993/xcstream-docker/main/logo.png
 
 ## Credits and license
 

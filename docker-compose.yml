@@ -8,7 +8,7 @@
 
 services:
   xcstream: # The compose file stays as is; your values go in .env
-    image: ghcr.io/mackid1993/xcstream-docker:${IMAGE_TAG:-latest} # latest follows every new build. Set IMAGE_TAG to a dated tag to stay on one build
+    image: ghcr.io/mackid1993/xcstream-docker:${IMAGE_TAG:-latest} # latest follows every new build. Set IMAGE_TAG to a dated tag (YYYY.MM.DD-N) to stay on one build
     container_name: xcstream
     restart: unless-stopped # Comes back by itself after a crash or a reboot, unless you stopped it on purpose
     stop_grace_period: 30s # Time for XCstream to shut down cleanly
@@ -22,8 +22,8 @@ services:
       - .env # Every line of .env reaches the container, so any setting described there works without touching this file
     environment:
       PROVIDERS: "${PROVIDERS:-1}" # How many IPTV providers you have, 1 to 9. Each gets its own XCstream. Left alone it is 1
-      PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000, the first user on most Linux systems. Unraid is 99
-      PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000. Unraid is 100
+      PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
+      PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
       WEB_LOGIN: "${WEB_LOGIN:-false}" # true puts a login on the web page. Left alone it is false
       # XCstream's own settings (your provider, tuners, buffering and so on) are made on the web page, not here.

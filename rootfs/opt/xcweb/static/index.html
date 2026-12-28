@@ -30,7 +30,8 @@
   #tabs button:hover { color: var(--text); background: var(--raise); }
   #tabs button[aria-selected=true] { color: #fff; font-weight: 600; background: var(--bg); }
   #tabs button:focus-visible { outline-offset: -3px; }
-  #acct { display: flex; align-items: center; gap: 4px; margin-left: auto; white-space: nowrap; font-size: 14px; }
+  #image { margin-left: auto; align-self: center; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
+  #acct { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 14px; }
   #acct .who { color: var(--muted); margin-right: 6px; }
 
   .plain { background: none; border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; color: var(--muted); text-decoration: none; }
@@ -95,6 +96,7 @@
 <header>
   <button class="logo" id="logo" aria-label="All providers"><img src="/logo-dark.svg" alt="XCstream" width="168" height="30"></button>
   <div id="tabs" role="tablist" aria-label="Providers"></div>
+  <span id="image"></span>
   <span id="acct" hidden><span class="who" id="who"></span><button class="plain" id="chg">Change login</button><button class="plain" id="out">Sign out</button></span>
 </header>
 
@@ -135,9 +137,9 @@
   const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const HINTS = {
     live: "",
-    setup: "Use your keyboard. Press S to save.",
+    setup: "Use your keyboard. Press S, then Enter, to save.",
     initial: "Use your keyboard to answer XCstream's questions.",
-    asking: "XCstream can't use its saved settings and is asking for them again.",
+    asking: "XCstream hasn't started. Its screen below says why.",
     starting: "Starting\u2026",
   };
   const STATES = { live: "Set up and running", setup: "Set up. Settings are open", initial: "Not set up yet", starting: "Starting\u2026", asking: "Needs your attention" };
@@ -314,7 +316,7 @@
   document.querySelectorAll("#bar [data-mode]").forEach((b) => b.addEventListener("click", async () => {
     const p = cur(), m = b.dataset.mode;
     if (m !== p.mode && !(p.mode === "initial" && m === "setup")) {
-      if (p.mode === "setup" && !confirm("Leave Setup? Anything you haven't saved with S is lost.")) return;
+      if (p.mode === "setup" && !confirm("Leave Setup? Anything you haven't saved with S and Enter is lost.")) return;
       await post("/api/mode", { provider: p.n, mode: m });
     }
     terms[p.n].term.focus();
@@ -325,6 +327,7 @@
     if (r.status === 401) { location.replace("/login"); return; }
     const s = await r.json();
     provs = s.providers; key = s.key;
+    $("image").textContent = "Docker image " + s.image;
     provs.forEach((p) => {
       const t = terms[p.n];
       if (t && t.mode !== p.mode) {

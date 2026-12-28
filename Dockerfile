@@ -29,6 +29,10 @@ COPY rootfs/ /
 RUN cp /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf /opt/xcweb/static/terminal.ttf
 RUN chmod 755 /usr/local/bin/xc-entrypoint /usr/local/bin/xc-run /usr/local/bin/xc-update
 
+# This image's own version (YYYY.MM.DD-N), shown in the corner of the page.
+ARG VERSION=
+RUN echo "$VERSION" > /opt/xcweb/VERSION
+
 VOLUME /data
 EXPOSE 7681 5004 5005
 STOPSIGNAL SIGTERM

@@ -73,13 +73,14 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           pull: true
+          no-cache: true   # every build gets the newest packages
+          build-args: |
+            VERSION=${{ needs.prepare.outputs.version }}
           labels: |
             org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
             org.opencontainers.image.created=${{ needs.prepare.outputs.build_date }}
             org.opencontainers.image.revision=${{ github.sha }}
           outputs: type=image,name=${{ needs.prepare.outputs.image }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=registry,ref=${{ needs.prepare.outputs.image }}:buildcache-${{ matrix.arch }}
-          cache-to: type=registry,ref=${{ needs.prepare.outputs.image }}:buildcache-${{ matrix.arch }},mode=max
           provenance: false
           sbom: false
 
