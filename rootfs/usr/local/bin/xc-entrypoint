@@ -31,7 +31,7 @@ done <<< "$RUNNING"
 
 # After a change of PUID or PGID, hand over what an earlier start left behind.
 if [ "$PUID" != 0 ]; then
-  for f in program XCstream home providers web-login.json; do
+  for f in program XCstream home providers; do
     [ -e "$XC_DATA/$f" ] && find "$XC_DATA/$f" \( ! -uid "$PUID" -o ! -gid "$PGID" \) -exec chown -h "$PUID:$PGID" {} +
   done
 fi

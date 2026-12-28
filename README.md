@@ -29,6 +29,20 @@ credit for XCstream goes to him; please read
 - **Always the newest XCstream.** It is not in the image. At every start the container checks [XCstream's releases](https://github.com/Xboxilla/XCstream/releases); a newer one is downloaded, checked against the release's `SHA256SUMS`, and tried once before it is put in place. If GitHub can't be reached, the installed copy starts.
 - **For Intel, AMD and ARM.** The container picks XCstream's own package for the machine it runs on.
 
+## Read this first: there is no login
+
+This container has no authentication at all. Anyone who can reach its web page
+can change every setting. Anyone who can reach a provider's ports can open its
+playlist and its dashboard, and can play its channels.
+
+- Only run it in an environment you fully control and trust.
+- Keep it on your own network. Never forward its ports from the internet.
+- Your provider logins are stored in each provider's `XCstream.json`, in the
+  folder you mount, as plain text. They cannot be hashed, because XCstream has
+  to send them on to the provider.
+- Protect those files and that folder. Only the account that runs the container
+  should be able to read them.
+
 ## Install
 
 You need Docker with Docker Compose v2
@@ -71,7 +85,6 @@ services:
       PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
       PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
-      WEB_LOGIN: "${WEB_LOGIN:-false}" # true puts a login on the web page. Left alone it is false
       # XCstream's own settings (your provider, tuners, buffering and so on) are made on the web page, not here.
 
     # ── Storage ─────────────────────────────────────────────────────────────
@@ -282,17 +295,6 @@ UI_PORT=7681
 # PART 4: optional
 # #####################################################################################################
 
-# ----- WEB_LOGIN -------------------------------------------------------------------------------------
-# A login for the web page.
-#   false  no login. Anyone on your network can open the page.
-#   true   the page asks for a user name and password. You create them the first time you open it, so
-#          open it right after you turn this on.
-# The login is for the web page only. The providers' ports have no login, so keep them on your own
-# network.
-# Default: false
-WEB_LOGIN=false
-
-
 # ----- IMAGE_TAG -------------------------------------------------------------------------------------
 # Which build of this Docker image to pull. This is not XCstream's version: the newest XCstream is
 # installed every time the container starts.
@@ -404,10 +406,9 @@ data/
 ├── program/           # XCstream itself, one copy for every provider
 ├── XCstream/          # provider 1: XCstream.json (settings) and XCstream.log
 ├── home/              # provider 1: the home folder its XCstream runs with
-├── providers/
-│   ├── 2/             # provider 2: XCstream.json, XCstream.log and home/
-│   └── 3/             # provider 3, and so on
-└── web-login.json     # only with WEB_LOGIN=true: the page's login (hashed)
+└── providers/
+    ├── 2/             # provider 2: XCstream.json, XCstream.log and home/
+    └── 3/             # provider 3, and so on
 ```
 
 XCstream's log also appears in `docker logs xcstream`, with the provider's
@@ -432,7 +433,6 @@ These go in `.env`. After a change, run `docker compose up -d`.
 | `PUID` / `PGID` | `1000` / `1000` | The user and group XCstream runs as, which own the data folder. The usual values are listed in `example.env`. |
 | `TZ` | `UTC` | Time zone for XCstream's log. |
 | `DATA_DIR` | `./data` | The folder that holds everything XCstream keeps. |
-| `WEB_LOGIN` | `false` | `true` puts a login on the web page. See [Login](#login). |
 | `IMAGE_TAG` | `latest` | Which build of this image to pull. Dated tags (`YYYY.MM.DD-N`) stay on one build. |
 
 XCstream's own settings are set in XCstream (the **Setup** button) and kept
@@ -461,31 +461,6 @@ docker compose pull && docker compose up -d   # update the image
 docker compose logs -f                        # follow XCstream's log
 docker compose down                           # stop and remove the container (./data stays)
 ```
-
-## Login
-
-The web page lets anyone who can reach it change XCstream's settings. Keep it
-on a trusted network, as XCstream's author advises for XCstream's own ports,
-or turn on the page's login:
-
-1. Set `WEB_LOGIN=true` in `.env` and run `docker compose up -d`.
-2. Open the page right away. It asks you to **create your login**: pick a
-   user name and a password (8 characters or more). Until you do, anyone who
-   opens the page first could create it, so do this straight after step 1.
-3. From then on the page asks you to sign in. A sign-in lasts 30 days in that
-   browser. The title bar shows **Change login** and **Sign out**; changing
-   the login signs out every other browser.
-
-The password is never stored, only a salted scrypt hash, in
-`./data/web-login.json` (readable only by the container's user).
-
-- **Forgot the password:** delete `./data/web-login.json` and open the page;
-  it asks you to create a new login.
-- **Turn the login off:** set `WEB_LOGIN=false` in `.env` and `docker compose up -d`.
-  The saved login stays in `web-login.json` for when you turn it back on.
-
-The login is for this page only. The providers' own ports have no login, as in
-XCstream itself; keep them on your local network.
 
 ## Advanced
 

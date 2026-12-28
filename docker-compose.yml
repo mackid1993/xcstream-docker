@@ -21,7 +21,6 @@ services:
       PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
       PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
-      WEB_LOGIN: "${WEB_LOGIN:-false}" # true puts a login on the web page. Left alone it is false
       # XCstream's own settings (your provider, tuners, buffering and so on) are made on the web page, not here.
 
     # ── Storage ─────────────────────────────────────────────────────────────
