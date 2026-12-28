@@ -15,17 +15,17 @@ RUN python3 -m venv /opt/xcweb/venv \
 
 # Browser terminal (xterm.js, MIT), pinned and checked.
 RUN mkdir -p /opt/xcweb/static && cd /opt/xcweb/static \
- && curl -fsSLo xterm.js     https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js \
- && curl -fsSLo xterm.css    https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css \
- && curl -fsSLo addon-fit.js https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js \
+ && curl --retry 6 --retry-all-errors --retry-delay 5 -fsSLo xterm.js     https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js \
+ && curl --retry 6 --retry-all-errors --retry-delay 5 -fsSLo xterm.css    https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css \
+ && curl --retry 6 --retry-all-errors --retry-delay 5 -fsSLo addon-fit.js https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js \
  && printf '%s\n' \
       '1f991ac3b4b283ebf96e60ae23a00a52765dd3a2e46fa6fdda9f1aab032f7495  xterm.js' \
       'ba8e6985669488981ccf40c0cefe3aba80722cb6c92de7ad628b0bd717faf2b6  xterm.css' \
       'bdaefa370b1bfc42ee88d46fe6072400902a4d4b2d45cd93438dda9b23c97089  addon-fit.js' \
     | sha256sum -c - \
  && mkdir -p ../licenses \
- && curl -fsSLo ../licenses/xterm.txt     https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/LICENSE \
- && curl -fsSLo ../licenses/addon-fit.txt https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/LICENSE
+ && curl --retry 6 --retry-all-errors --retry-delay 5 -fsSLo ../licenses/xterm.txt     https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/LICENSE \
+ && curl --retry 6 --retry-all-errors --retry-delay 5 -fsSLo ../licenses/addon-fit.txt https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/LICENSE
 
 COPY LICENSE NOTICE /opt/xcweb/licenses/
 COPY rootfs/ /
