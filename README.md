@@ -218,7 +218,7 @@ HOST_IP=
 # ----- Your providers --------------------------------------------------------------------------------
 # Three lines for each provider, with the same number at the end:
 #   PROVIDER_1       its name. The page shows it, and the provider's folder in DATA_DIR is named after
-#                    it: letters and numbers only, so "My provider" becomes MyProvider.
+#                    it: letters and numbers only, so "My provider" becomes Myprovider.
 #   STREAM_PORT_1    the port its channels play from.
 #   PLAYLIST_PORT_1  the port its playlist, guide and dashboard are on.
 #
@@ -411,15 +411,15 @@ Everything is kept in `./data` beside the compose file:
 ```
 data/
 ├── program/              # XCstream itself, one copy for every provider
-├── MyProvider/           # one folder for each provider, named after it
+├── Myprovider/           # one folder for each provider, named after it
 │   ├── XCstream.json     # its settings
 │   ├── XCstream.log      # its log
 │   └── home/             # the home folder its XCstream runs with
-└── MyOtherProvider/
+└── Myotherprovider/
 ```
 
 A folder's name is the provider's name with only its letters and numbers, so
-"My provider" is in `MyProvider`. To rename a provider, run
+"My provider" is in `Myprovider`. To rename a provider, run
 `docker compose down`, rename its folder to match, change its name in `.env`,
 and run `docker compose up -d`.
 
