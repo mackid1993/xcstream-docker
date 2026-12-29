@@ -12,6 +12,7 @@ services:
     container_name: xcstream
     restart: unless-stopped # Comes back by itself after a crash or a reboot, unless you stopped it on purpose
     stop_grace_period: 30s # Time for XCstream to shut down cleanly
+    shm_size: 6g # The most memory the buffer may use when Storage is set to RAM. A limit, not a reservation: it takes none until something plays, and none at all with Disk
 
     # ── Settings ────────────────────────────────────────────────────────────
     env_file:

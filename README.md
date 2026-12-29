@@ -78,6 +78,7 @@ services:
     container_name: xcstream
     restart: unless-stopped # Comes back by itself after a crash or a reboot, unless you stopped it on purpose
     stop_grace_period: 30s # Time for XCstream to shut down cleanly
+    shm_size: 6g # The most memory the buffer may use when Storage is set to RAM. A limit, not a reservation: it takes none until something plays, and none at all with Disk
 
     # ── Settings ────────────────────────────────────────────────────────────
     env_file:
@@ -413,6 +414,10 @@ UI_PORT=7681
 
 # ----- XC_USE_RAMDISK --------------------------------------------------------------------------------
 # true keeps the buffer in memory instead of on disk. It saves wear on a drive and uses more RAM.
+# Each channel that plays uses up to the Buffer Size in Setup, 512 MB unless you change it, and gives
+# it back when it stops. The most for all of them together is shm_size in docker-compose.yml, 6 GB.
+# Nothing is set aside for it. With little memory, leave this off or choose a smaller Buffer Size.
+# In a compose file without shm_size, XCstream says RAM but keeps the buffer on disk.
 # Default: false
 #XC_USE_RAMDISK=true
 
