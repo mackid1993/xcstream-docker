@@ -5,10 +5,11 @@ the logos named below.
 
 Not included in this repository or in the image:
 
-- XCstream, Copyright (c) 2026 Eyal Benedek, all rights reserved.
-  Proprietary; downloaded at container start from
-  https://github.com/Xboxilla/XCstream/releases under its own license
-  (LICENSE-XCSTREAM.md in each release).
+- XCstream, Copyright (c) 2026 Eyal Benedek. GPL-3.0-only since
+  v0.10.0-beta (LICENSE-XCSTREAM.md in each release). Downloaded at container
+  start from the releases of https://github.com/Xboxilla/XCstream or, with
+  the tag mackid1993, of https://github.com/mackid1993/XCstream. The source is
+  there too. See xcstream-source.txt.
 
 In this repository:
 

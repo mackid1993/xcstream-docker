@@ -2,8 +2,8 @@
 
 This repository is only a Docker build of
 [XCstream](https://github.com/Xboxilla/XCstream) by Eyal Benedek. It
-downloads XCstream's official releases and runs them; it does not change
-XCstream in any way.
+downloads a release of XCstream and runs it. The tag `latest` has the official one, and
+`mackid1993` a [fork](https://github.com/mackid1993/XCstream) for testing.
 
 It is not open to issues or pull requests.
 

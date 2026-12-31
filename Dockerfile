@@ -1,7 +1,7 @@
 FROM ubuntu:24.04
 
 # XCstream itself is not in this image: the container downloads the newest
-# release from https://github.com/Xboxilla/XCstream at every start.
+# release at every start, from the repository xcstream-source.txt names for this tag.
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -32,6 +32,10 @@ COPY rootfs/ /
 # The terminal's font, for browsers that lack one with line-drawing characters.
 RUN cp /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf /opt/xcweb/static/terminal.ttf
 RUN chmod 755 /usr/local/bin/xc-entrypoint /usr/local/bin/xc-run /usr/local/bin/xc-update
+
+# Where this tag gets XCstream from.
+ARG XCSTREAM_REPO=Xboxilla/XCstream
+RUN echo "$XCSTREAM_REPO" > /opt/xcweb/xcstream-repo
 
 # This image's own version (YYYY.MM.DD-N), shown in the corner of the page.
 ARG VERSION=

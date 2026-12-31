@@ -3,7 +3,8 @@
 XCstream answers on that port with the provider's playlist and guide, and with a
 small dashboard of its own. This listens in front of it. A browser that opens the
 port, or its /dashboard, gets this page with XCstream's terminal; every other
-request goes to XCstream and its answer comes back byte for byte. Channels play
+request goes to XCstream, with the player's address in X-Forwarded-For so that it can tell
+players apart, and its answer comes back byte for byte. Channels play
 from the other port, which players reach directly. If this stops, they keep playing.
 
 docker-compose.yml points each playlist port here and sets PAGE_ON_PLAYLIST_PORTS."""
@@ -62,6 +63,9 @@ async def answer(p, r, w):
             if ours and not upgrade:   # one request per connection, so the next one is looked at again
                 rest = [l for l in head[:-4].split(b"\r\n") if not l.lower().startswith(b"connection:")]
                 head = b"\r\n".join(rest + [b"Connection: close", b"", b""])
+            if not ours:
+                rest = [l for l in head[:-4].split(b"\r\n") if not l.lower().startswith(b"x-forwarded-for:")]
+                head = b"\r\n".join(rest + [b"X-Forwarded-For: " + w.get_extra_info("peername")[0].encode(), b"", b""])
             up.write(head)
             if upgrade or b"transfer-encoding" in h:
                 await copy(r, up)

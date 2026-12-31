@@ -24,9 +24,10 @@ credit for XCstream goes to him; please read
 ## What the container does
 
 - **As many providers as you have, up to 40.** XCstream handles one provider. This container downloads it once and runs a separate copy for each of yours, with its own settings, log, tuners and ports.
-- **XCstream is not changed in any way.** Your players get every channel straight from XCstream's own port. Nothing in this container sits between them, so what you watch is exactly what XCstream sends.
+- **XCstream does the work.** Your players get every channel straight from XCstream's own port. Nothing in this container sits between them, so what you watch is exactly what XCstream sends.
+- **A test version, if you want it.** The tag `latest` always has the official XCstream. The tag `mackid1993` has [a fork of it](https://github.com/mackid1993/XCstream) with movies, series, catch-up, an Xtream login for players and shared channels, for trying these before they are in the official one ([what is different](https://github.com/mackid1993/XCstream/blob/main/FORK.md)). To use it, set `IMAGE_TAG=mackid1993` in `.env` and run `docker compose pull` and `docker compose up -d`. To go back, set it to `latest` and do the same. Your settings stay.
 - **Its terminal in your browser.** One page has a tab for each provider with XCstream's own terminal and its Setup. Each tab opens on that provider's own port. The page is separate from XCstream: if it stops, your channels keep playing.
-- **Always the newest XCstream.** It is not in the image. At every start the container checks [XCstream's releases](https://github.com/Xboxilla/XCstream/releases); a newer one is downloaded, checked against the release's `SHA256SUMS`, and tried once before it is put in place. If GitHub can't be reached, the installed copy starts.
+- **Always the newest XCstream.** It is not in the image. At every start the container checks the releases of the version you use; a newer one is downloaded, checked against the release's `SHA256SUMS`, and tried once before it is put in place. If GitHub can't be reached, the installed copy starts.
 - **For Intel, AMD and ARM.** The container picks XCstream's own package for the machine it runs on.
 
 ## Read this first: there is no login
@@ -470,6 +471,7 @@ UI_PORT=7681
 # installed every time the container starts.
 #   latest        the newest build; docker compose pull fetches new ones.
 #   YYYY.MM.DD-N  one dated build, for example 2026.12.27-2, kept until you change this line.
+#   mackid1993    a test version of XCstream with movies, series, catch-up and an Xtream login.
 # The one you are running is shown in the corner of the page.
 # Default: latest
 IMAGE_TAG=latest
@@ -691,15 +693,14 @@ https://raw.githubusercontent.com/mackid1993/xcstream-docker/main/logo.png
 ## Credits and license
 
 **XCstream** is made by **Eyal Benedek**:
-<https://github.com/Xboxilla/XCstream>. Copyright © 2026 Eyal Benedek, all
-rights reserved. XCstream is proprietary and under
-[its own license](https://github.com/Xboxilla/XCstream/blob/main/LICENSE-XCSTREAM.md),
-which you accept when this container downloads it. Read it: among other
-terms, it covers evaluation use, and production use, paid services and
-redistribution need his written permission. This repository does not
-contain or redistribute XCstream; every copy is downloaded from his official
-releases. XCstream bundles Jellyfin FFmpeg and other third-party components
-under their own licenses (see `notices/` in the program folder).
+<https://github.com/Xboxilla/XCstream>. Copyright © 2026 Eyal Benedek. Since
+v0.10.0-beta it is free software under the
+[GPL, version 3](https://github.com/Xboxilla/XCstream/blob/main/LICENSE-XCSTREAM.md),
+and so is the [fork](https://github.com/mackid1993/XCstream). This repository
+does not contain XCstream; every copy is downloaded from the releases of one of
+the two, where its source is as well. XCstream comes with FFmpeg and other
+third-party components under their own licenses (see `notices/` in the program
+folder).
 
 This container was made with the author's permission. Thank you to Eyal for
 XCstream.

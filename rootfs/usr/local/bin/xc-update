@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Install or update XCstream in $XC_INSTALL from its author's GitHub releases.
+"""Install or update XCstream in $XC_INSTALL from its GitHub releases.
+Whose depends on the image's tag: see xcstream-source.txt in its repository.
 
 Runs once at every container start, before any XCstream does. Newest release
 already there, whoever installed it -> nothing changes. Newer one -> download it, check it
@@ -10,7 +11,20 @@ holds only the program; settings, logs and everything else live elsewhere.
 Prints the path of the program to run on the last line."""
 import hashlib, json, os, platform, re, shutil, subprocess, sys, tempfile, urllib.request, zipfile
 
-REPO = os.environ.get("XCSTREAM_REPO", "Xboxilla/XCstream")
+AUTHOR = "Xboxilla/XCstream"
+
+
+def repository():
+    """OWNER/NAME to install from: what the image was built for, unless XCSTREAM_REPO says otherwise."""
+    name = os.environ.get("XCSTREAM_REPO", "").strip()
+    try:
+        name = name or open("/opt/xcweb/xcstream-repo").read().strip()
+    except OSError:
+        pass
+    return name or AUTHOR
+
+
+REPO = repository()
 DEST = os.environ.get("XC_INSTALL", "/data/program")
 MARK = os.path.join(DEST, ".xcstream-install.json")
 ARCH = {"x86_64": "linux-amd64", "amd64": "linux-amd64", "aarch64": "linux-arm64", "arm64": "linux-arm64"}.get(platform.machine())
@@ -83,13 +97,14 @@ def install(tag, name, url, sums_url):
     if not want:
         raise RuntimeError(f"{name} is not listed in SHA256SUMS")
     old = installed()
-    if old and old.get("tag") == tag and old.get("sha256") == want:
+    same = old and old.get("repo", AUTHOR) == REPO   # versions of different repositories say nothing about each other
+    if same and old.get("tag") == tag and old.get("sha256") == want:
         log(f"XCstream {tag} is up to date")
         return old
-    if old and old.get("tag") != tag and version(old["binary"]) == tag:
+    if same and old.get("tag") != tag and version(old["binary"]) == tag:
         log(f"XCstream {tag} is up to date (it updated itself)")
         return old
-    log(f"downloading {name} ({tag})")
+    log(f"downloading {name} ({tag}) from {REPO}")
     work = tempfile.mkdtemp(prefix=".xc-update-", dir=os.path.dirname(DEST.rstrip("/")) or "/")
     try:
         zpath = os.path.join(work, name)
@@ -131,7 +146,7 @@ def install(tag, name, url, sums_url):
             for q in [d] + [os.path.join(d, n) for n in names]:
                 if not os.path.islink(q):
                     os.chmod(q, os.stat(q).st_mode | (0o555 if os.path.isdir(q) else 0o444))
-        mark = {"tag": tag, "zip": name, "sha256": want, "arch": ARCH, "binary": binary}
+        mark = {"repo": REPO, "tag": tag, "zip": name, "sha256": want, "arch": ARCH, "binary": binary}
         with open(os.path.join(root, os.path.basename(MARK)), "w") as f:
             json.dump(mark, f, indent=2)
         # Swap the whole folder. The old one is only removed once the new one is in place.
