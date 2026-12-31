@@ -1,13 +1,12 @@
 FROM ubuntu:24.04
 
 # XCstream itself is not in this image: the container downloads the newest
-# release at every start, from the repository xcstream-source.txt names for this tag.
+# release at every start. See xc-update.
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl python3 python3-venv tzdata fonts-dejavu-core fontconfig procps util-linux \
- && rm -rf /var/lib/apt/lists/* \
- && mkdir -p /private/tmp && chmod 1777 /private/tmp
+      ca-certificates curl python3 python3-venv tzdata fonts-dejavu-core fontconfig util-linux \
+ && rm -rf /var/lib/apt/lists/*
 
 # The web page runs on Gunicorn and Flask, the newest at every build.
 RUN python3 -m venv /opt/xcweb/venv \
@@ -31,18 +30,14 @@ COPY LICENSE NOTICE /opt/xcweb/licenses/
 COPY rootfs/ /
 # The terminal's font, for browsers that lack one with line-drawing characters.
 RUN cp /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf /opt/xcweb/static/terminal.ttf
-RUN chmod 755 /usr/local/bin/xc-entrypoint /usr/local/bin/xc-run /usr/local/bin/xc-update
-
-# Where this tag gets XCstream from.
-ARG XCSTREAM_REPO=Xboxilla/XCstream
-RUN echo "$XCSTREAM_REPO" > /opt/xcweb/xcstream-repo
+RUN chmod 755 /usr/local/bin/xc-entrypoint /usr/local/bin/xc-update
 
 # This image's own version (YYYY.MM.DD-N), shown in the corner of the page.
 ARG VERSION=
 RUN echo "$VERSION" > /opt/xcweb/VERSION
 
 VOLUME /data
-EXPOSE 7681
+EXPOSE 7681 5004-5021
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s \
   CMD curl -fs http://127.0.0.1:${WEB_PORT:-7681}/api/health >/dev/null || exit 1

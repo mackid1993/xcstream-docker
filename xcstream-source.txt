@@ -1,6 +1,0 @@
-# The image tags to build, and the GitHub repository each one installs XCstream from.
-# A build makes all of them. To drop one, put a # in front of it. To add one, add a line.
-#
-# TAG          REPOSITORY
-latest         Xboxilla/XCstream
-mackid1993     mackid1993/XCstream

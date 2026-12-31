@@ -1,0 +1,116 @@
+"""Starts the image the way a user does, and looks at it from outside. Usage: test.py IMAGE
+
+First with an empty data folder, then with the settings of two made-up providers whose
+playlists are files, so that no provider on the internet is asked. The terminal is read
+through the page, as a browser does. Needs websocket-client and pyte."""
+import json, subprocess, sys, threading, time, urllib.request
+
+import pyte, websocket
+
+PAGE, FIRST, LAST, HOST = 7681, 5004, 5021, "127.0.0.1"
+
+# Runs in the container, as the user XCstream has.
+PREPARE = """
+import json, os
+data = os.environ.get("XC_DATA", "/data")
+def provider(name, port, **more):
+    ids = [f"{name.lower()}{i}" for i in (1, 2)]
+    with open(f"{data}/{name}.m3u", "w") as f:
+        f.write("#EXTM3U\\\\n" + "".join(f'#EXTINF:-1 tvg-id="{i}",{name} {i}\\\\nhttp://127.0.0.1:9/{i}.ts\\\\n' for i in ids))
+    with open(f"{data}/{name}.xml", "w") as f:
+        f.write("<tv>" + "".join(f'<channel id="{i}"><display-name>{i}</display-name></channel>'
+            f'<programme start="20200101000000 +0000" stop="20400101000000 +0000" channel="{i}"><title>Show of {i}</title></programme>' for i in ids) + "</tv>")
+    return dict(more, live_source="m3u", m3u_path=f"{data}/{name}.m3u", epg_source="xmltv", xmltv_path=f"{data}/{name}.xml", proxy_port=port, dashboard_port=port + 1)
+os.makedirs(f"{data}/providers/second")
+with open(f"{data}/providers/second/XCstream.json", "w") as f:
+    json.dump(provider("Second", FIRST + 2, log_file=f"{data}/providers/second/XCstream.log", buffer_dir=f"{data}/providers/second/buffer"), f)
+with open(f"{data}/XCstream.json", "w") as f:
+    json.dump(provider("First", FIRST, provider_name="First", providers=[{"name": "Second", "folder": "second"}]), f)
+""".replace("\\\\", "\\").replace("FIRST", str(FIRST))
+
+ZOMBIES = """
+import glob
+for f in glob.glob("/proc/[0-9]*/stat"):
+    try: s = open(f).read()
+    except OSError: continue
+    if s.rsplit(")", 1)[1].split()[0] == "Z": print(s)
+"""
+
+
+def docker(*args, text=None):
+    r = subprocess.run(["docker", *args], input=text, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    assert r.returncode == 0, f"docker {args}: {r.stdout}"
+    return r.stdout
+
+
+def get(port, path):
+    return urllib.request.urlopen(f"http://{HOST}:{port}{path}", timeout=10).read().decode()
+
+
+def wait(what, check, seconds=120):
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            if check():
+                print("ok:", what, flush=True)
+                return
+        except (OSError, websocket.WebSocketException):
+            pass
+        time.sleep(1)
+    raise AssertionError(f"not seen: {what}")
+
+
+def screen(seconds=3):
+    """What a browser shows that opens the page now."""
+    terminal = pyte.Screen(140, 45)
+    stream = pyte.ByteStream(terminal)
+    ws = websocket.create_connection(f"ws://{HOST}:{PAGE}/ws", timeout=10)
+    ws.send(json.dumps({"columns": 140, "rows": 45}))
+    threading.Timer(seconds, ws.close).start()
+    try:
+        while data := ws.recv():
+            stream.feed(data)
+    except (OSError, websocket.WebSocketException):
+        pass
+    return "\n".join(terminal.display)
+
+
+def stop():
+    began = time.time()
+    docker("stop", "-t", "30", "test")
+    took = time.time() - began
+    assert took < 15, f"docker stop took {took:.0f} s"
+    # 137 would mean that Docker had to kill it.
+    assert docker("inspect", "-f", "{{.State.Running}} {{.State.ExitCode}}", "test").strip() == "false 0"
+    assert "was ended" not in docker("logs", "test"), "XCstream did not end by itself"
+    print(f"ok: stopped in {took:.1f} s", flush=True)
+
+
+def main(image):
+    docker("run", "-d", "--init", "--name", "test", "-p", f"{PAGE}:7681", "-p", f"{FIRST}-{LAST}:{FIRST}-{LAST}",
+           "-e", "PUID=1000", "-e", "PGID=1000", "-e", f"XC_M3U_HOST={HOST}", "-e", "GITHUB_TOKEN", "-v", "test-data:/data", image)
+    wait("the page", lambda: 'id="term"' in get(PAGE, "/") and get(PAGE, "/xterm.js"))
+    wait("the first setup", lambda: "XCstream Initial Setup" in screen() and json.loads(get(PAGE, "/api/state"))["mode"] == "initial")
+    docker("exec", "-i", "-u", "1000:1000", "test", "python3", "-", text=PREPARE)
+    stop()
+
+    docker("start", "test")
+    for name, port in (("First", FIRST + 1), ("Second", FIRST + 3)):
+        wait(f"the playlist of {name}", lambda: f"http://{HOST}:{port - 1}/" in (m3u := get(port, "/playlist.m3u")) and f",{name} " in m3u)
+        wait(f"the guide of {name}", lambda: f"Show of {name.lower()}1" in get(port, "/epg.xml"))
+    wait("both names in the terminal", lambda: all(f" {n} " in screen().splitlines()[0] for n in ("1 First", "2 Second")))
+    links = json.loads(get(PAGE, "/api/state"))["providers"]
+    assert [(p["name"], p["port"], p["outside"]) for p in links] == [("First", FIRST + 1, False), ("Second", FIRST + 3, False)], links
+    logs = docker("logs", "test")
+    assert "[main] " in logs and "[second] " in logs, "a log is missing in docker logs"
+    assert "the web page stopped" not in logs
+    others = docker("exec", "test", "find", "/data", "(", "!", "-uid", "1000", "-o", "!", "-gid", "1000", ")")
+    assert not others, f"not owned by PUID and PGID: {others}"
+    assert not (dead := docker("exec", "-i", "test", "python3", "-", text=ZOMBIES)), f"zombies: {dead}"
+    stop()
+
+
+try:
+    main(sys.argv[1])
+finally:
+    print(subprocess.run(["docker", "logs", "test"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout)

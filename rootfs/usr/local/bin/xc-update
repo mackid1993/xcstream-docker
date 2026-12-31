@@ -1,30 +1,17 @@
 #!/usr/bin/env python3
 """Install or update XCstream in $XC_INSTALL from its GitHub releases.
-Whose depends on the image's tag: see xcstream-source.txt in its repository.
 
-Runs once at every container start, before any XCstream does. Newest release
-already there, whoever installed it -> nothing changes. Newer one -> download it, check it
+Runs once at every container start, before XCstream does. Newest release
+already there -> nothing changes. Newer one -> download it, check it
 against the release's SHA256SUMS, make sure it is built for this machine's CPU
 (linux-amd64 or linux-arm64), FFmpeg included, and starts, then swap the whole
 folder. If GitHub can't be reached, the installed copy is used. The folder
 holds only the program; settings, logs and everything else live elsewhere.
 Prints the path of the program to run on the last line."""
-import hashlib, json, os, platform, re, shutil, subprocess, sys, tempfile, urllib.request, zipfile
+import hashlib, json, os, platform, shutil, subprocess, sys, tempfile, urllib.request, zipfile
 
-AUTHOR = "Xboxilla/XCstream"
-
-
-def repository():
-    """OWNER/NAME to install from: what the image was built for, unless XCSTREAM_REPO says otherwise."""
-    name = os.environ.get("XCSTREAM_REPO", "").strip()
-    try:
-        name = name or open("/opt/xcweb/xcstream-repo").read().strip()
-    except OSError:
-        pass
-    return name or AUTHOR
-
-
-REPO = repository()
+# The repository whose releases are installed. This line is all there is to change for another one.
+REPO = os.environ.get("XCSTREAM_REPO") or "mackid1993/XCstream"
 DEST = os.environ.get("XC_INSTALL", "/data/program")
 MARK = os.path.join(DEST, ".xcstream-install.json")
 ARCH = {"x86_64": "linux-amd64", "amd64": "linux-amd64", "aarch64": "linux-arm64", "arm64": "linux-arm64"}.get(platform.machine())
@@ -65,17 +52,6 @@ def installed():
     return None
 
 
-def version(binary):
-    """The version the program itself reports, as a release tag. It can be newer
-    than what we installed if XCstream's own updater has run."""
-    try:
-        out = subprocess.run([os.path.join(DEST, binary), "--help"], capture_output=True, text=True, timeout=60).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    m = re.search(r"XCstream (v\d\S*)", out)
-    return m[1] if m else None
-
-
 def newest():
     for rel in json.load(get(f"https://api.github.com/repos/{REPO}/releases?per_page=20")):
         if rel.get("draft"):
@@ -97,12 +73,8 @@ def install(tag, name, url, sums_url):
     if not want:
         raise RuntimeError(f"{name} is not listed in SHA256SUMS")
     old = installed()
-    same = old and old.get("repo", AUTHOR) == REPO   # versions of different repositories say nothing about each other
-    if same and old.get("tag") == tag and old.get("sha256") == want:
+    if old and old.get("sha256") == want:
         log(f"XCstream {tag} is up to date")
-        return old
-    if same and old.get("tag") != tag and version(old["binary"]) == tag:
-        log(f"XCstream {tag} is up to date (it updated itself)")
         return old
     log(f"downloading {name} ({tag}) from {REPO}")
     work = tempfile.mkdtemp(prefix=".xc-update-", dir=os.path.dirname(DEST.rstrip("/")) or "/")

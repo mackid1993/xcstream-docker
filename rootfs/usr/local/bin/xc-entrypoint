@@ -1,138 +1,102 @@
 #!/bin/bash
-# Container start: install or update XCstream once, then run one per provider,
-# each on its own ports, and the web page beside them.
+# Container start: install or update XCstream, then run it in a terminal, with the
+# web page beside it.
 set -u
-export XC_DATA=/data
-export XC_INSTALL=$XC_DATA/program
-export XC_RUN=/run/xc
+export XC_DATA=${XC_DATA:-/data}
+export XC_INSTALL=${XC_INSTALL:-$XC_DATA/program}
+export XC_RUN=${XC_RUN:-/run/xc}
+export XC_CONFIG=$XC_DATA/XCstream.json
+export HOME=$XC_DATA/home
 export TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8
+WEB=${XC_WEB:-/opt/xcweb}
 WEB_PORT=${WEB_PORT:-7681}
 PUID=${PUID:-0}
 PGID=${PGID:-0}
-export WEB_PORT
 
-if [ "$PUID" != 0 ]; then
-  as() { setpriv --reuid="$PUID" --regid="$PGID" --clear-groups -- "$@"; }
-else
-  as() { "$@"; }
+# By default XCstream writes its log beside the program, which an update replaces.
+export XC_LOG_FILE=${XC_LOG_FILE:-$XC_DATA/XCstream.log}
+
+# The first provider has the first two ports of the range that Docker opens.
+export FIRST_PORT=${FIRST_PORT:-5004} LAST_PORT=${LAST_PORT:-5021}
+if ! [[ $FIRST_PORT =~ ^[1-9][0-9]{0,4}$ && $LAST_PORT =~ ^[1-9][0-9]{0,4}$ ]] || (( FIRST_PORT >= LAST_PORT || LAST_PORT > 65535 )); then
+  echo "[xcstream] FIRST_PORT=$FIRST_PORT and LAST_PORT=$LAST_PORT are not a range of ports. Correct them in .env."
+  exit 1
 fi
-mine() { mkdir -p "$@" && { [ "$PUID" = 0 ] || chown "$PUID:$PGID" "$@"; }; }
+export XC_PROXY_PORT=$FIRST_PORT XC_DASHBOARD_PORT=$((FIRST_PORT + 1))
+[ -n "${XC_M3U_HOST:-}" ] || echo "[xcstream] XC_M3U_HOST is not set, so XCstream puts the container's own address in its playlist"
 
-mine "$XC_DATA" "$XC_RUN"
-RUNNING=$(python3 -I /opt/xcweb/providers.py) || exit 1   # "<number> <folder> <home>" of every provider to run
-while read -r n dir home; do
-  [ -n "$n" ] || continue
-  mine "$dir" "$home"
-  mine "$XC_RUN/$n"
-  echo live > "$XC_RUN/$n/want"
-  [ "$PUID" = 0 ] || chown "$PUID:$PGID" "$XC_RUN/$n/want"
-done <<< "$RUNNING"
-[ -n "${HOST_IP:-}" ] || echo "[xcstream] HOST_IP is not set, so XCstream puts the container's own address in its playlist"
+AS=()   # in front of whatever runs as XCstream's user
+[ "$PUID" = 0 ] || AS=(setpriv --reuid="$PUID" --regid="$PGID" --clear-groups --)
 
-# After a change of PUID or PGID, hand over what an earlier start left behind.
+mkdir -p "$XC_DATA" "$XC_RUN" "$HOME"
 if [ "$PUID" != 0 ]; then
-  for f in "$XC_INSTALL" $(cut -d' ' -f2,3 <<< "$RUNNING"); do
+  chown "$PUID:$PGID" "$XC_DATA" "$XC_RUN" "$HOME"
+  # After a change of PUID or PGID, hand over what an earlier start left behind.
+  for f in "$XC_INSTALL" "$HOME" "$XC_DATA"/providers "$XC_DATA"/XCstream.*; do
     [ -e "$f" ] && find "$f" \( ! -uid "$PUID" -o ! -gid "$PGID" \) -exec chown -h "$PUID:$PGID" {} +
   done
 fi
 
-# Images before December 2026 kept the program beside XCstream.json. Start from
-# that copy, so this works even if GitHub can't be reached right now.
-OLD=$XC_DATA/XCstream/.xcstream-install.json
-if [ -f "$OLD" ] && [ ! -e "$XC_INSTALL" ]; then
-  as python3 -I - "$OLD" "$XC_INSTALL" <<'P' || echo "[xcstream] the earlier copy of XCstream could not be reused"
-import json, os, shutil, sys
-base, new = os.path.dirname(sys.argv[1]), sys.argv[2]
-shutil.rmtree(new + ".tmp", ignore_errors=True)
-os.mkdir(new + ".tmp")
-for n in json.load(open(sys.argv[1]))["files"] + [os.path.basename(sys.argv[1])]:
-    p, q = os.path.join(base, n), os.path.join(new + ".tmp", n)
-    if n == os.path.basename(n) and os.path.lexists(p):
-        shutil.copytree(p, q, symlinks=True) if os.path.isdir(p) else shutil.copy2(p, q)
-os.rename(new + ".tmp", new)
-P
+if [ ! -e "$XC_CONFIG" ] && compgen -G "$XC_DATA/*/XCstream.json" > /dev/null; then
+  echo "[xcstream] This data folder has settings from the version with one XCstream for each provider."
+  echo "[xcstream] They stay as they are and are not used here. This version has its own setup, and a new data folder is best for it."
 fi
 
-# The newest XCstream, once, before any of them starts. Its folder belongs to
-# the user XCstream runs as, so XCstream's own updater can work there too.
 trap 'exit 0' TERM INT
 rm -rf "$XC_DATA"/.xc-update-*
-as /usr/local/bin/xc-update > "$XC_RUN/program" &
+"${AS[@]}" xc-update > "$XC_RUN/program" &
 wait $! || { echo "[xcstream] XCstream could not be installed; retrying in 60 s"; sleep 60 & wait $!; exit 1; }
 XC_BIN=$(cat "$XC_RUN/program")
 export XC_BIN
-echo "[xcstream] program:   $XC_BIN"
+echo "[xcstream] program: $XC_BIN"
 
-# Then remove the earlier image's program files: exactly the ones its updater
-# recorded as its own. Settings and logs stay.
-if [ -f "$OLD" ]; then
-  python3 -I - "$OLD" <<'P' && echo "[xcstream] moved the program to $XC_INSTALL; your settings stay in $XC_DATA/XCstream"
-import json, os, shutil, sys
-base = os.path.dirname(sys.argv[1])
-for n in json.load(open(sys.argv[1])).get("files", []):
-    p = os.path.join(base, n)
-    if n != os.path.basename(n) or n in ("", ".", "..") or n.startswith("XCstream.json") or n == "XCstream.log":
-        continue
-    shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.path.lexists(p) and os.remove(p)
-os.remove(sys.argv[1])
-P
-fi
+# XCstream writes logs of its own; copy them to `docker logs`. A provider can be
+# added at any time, so look for new ones.
+mirror() {
+  local -A seen
+  local lines=0 log name
+  while true; do
+    for log in "$XC_LOG_FILE" "$XC_DATA"/providers/*/XCstream.log; do
+      [ -e "$log" ] && [ -z "${seen[$log]:-}" ] || continue
+      seen[$log]=1
+      name=main
+      [ "$log" = "$XC_LOG_FILE" ] || name=$(basename "$(dirname "$log")")
+      tail -n "$lines" -F "$log" 2>/dev/null | sed -u "s/^/[$name] /" &
+    done
+    lines=+1   # one that appears later is new from its first line
+    sleep 5
+  done
+}
 
-# Every XCstream, each in its own terminal. This is what the container is for;
-# it stops if this ever does.
-as python3 -I /opt/xcweb/terminals.py &
-MAIN=$!
-
-# The web page. XCstream doesn't depend on it: if it stops, only it is started again.
+# XCstream doesn't depend on the page: if it stops, only it is started again.
 page() {
   while true; do
-    as /opt/xcweb/venv/bin/gunicorn --chdir /opt/xcweb --bind "0.0.0.0:$WEB_PORT" \
+    "${AS[@]}" "$WEB/venv/bin/gunicorn" --chdir "$WEB" --bind "0.0.0.0:$WEB_PORT" \
       --workers 1 --worker-class gthread --threads 500 --graceful-timeout 3 \
       --worker-tmp-dir /dev/shm --no-control-socket --log-level warning app:app
     echo "[xcstream] the web page stopped; starting it again"
     sleep 2
   done
 }
-page &
 
-# The page on each provider's own port. It opens its ports as root and
-# then runs as XCstream's user. Streams don't pass through it.
-if [ "${PAGE_ON_PLAYLIST_PORTS:-}" = true ]; then
-  while true; do
-    python3 -I /opt/xcweb/front.py
-    echo "[xcstream] the playlist ports closed; opening them again"
-    sleep 1
-  done &
-fi
-
-# XCstream writes its own log; mirror each one to `docker logs`.
-while read -r n dir home; do
-  [ -n "$n" ] || continue
-  log=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("log_file") or "")' "$dir/XCstream.json" 2>/dev/null)
-  tail -n 0 -F "${log:-$dir/XCstream.log}" 2>/dev/null | sed -u "s/^/[$n] /" &
-done <<< "$RUNNING"
-
+finish() {
+  trap '' TERM INT
+  kill -TERM 0
+  exit "$1"
+}
 stop() {
   echo "[xcstream] stopping XCstream"
-  for w in "$XC_RUN"/*/want; do echo stop > "$w"; done
-  # Matched by its settings file, whichever version of the program is running.
-  local running="^$XC_INSTALL/.* --config $XC_DATA/"
-  pkill -INT -f "$running" 2>/dev/null
-  for i in $(seq 1 50); do
-    pgrep -f "$running" >/dev/null || break
-    if [ "$i" = 5 ]; then   # Setup and first-time setup ignore SIGINT and have nothing to finish
-      pkill -TERM -f "^$XC_INSTALL/.* --setup --config $XC_DATA/"
-      while read -r n dir home; do
-        [ -n "$n" ] && [ ! -f "$dir/XCstream.json" ] && pkill -TERM -f "^$XC_INSTALL/.* --config $dir/"
-      done <<< "$RUNNING"
-    fi
-    sleep 0.5
-  done
-  pkill -KILL -f "$running" 2>/dev/null
-  exit 0
+  kill -TERM "$MAIN"
+  wait "$MAIN"
+  finish 0
 }
-trap stop TERM INT
 
-while kill -0 "$MAIN" 2>/dev/null; do sleep 2 & wait $!; done
+mirror &
+# This is what the container is for; it stops if this ever does.
+"${AS[@]}" python3 -I "$WEB/terminal.py" &
+MAIN=$!
+trap stop TERM INT
+page &
+wait "$MAIN"
 echo "[xcstream] stopped unexpectedly"
-exit 1
+finish 1

@@ -1,16 +1,14 @@
 name: Build and Push Docker Image
 
+# This branch makes the test version, and only its tags: mackid1993 and
+# mackid1993-YYYY.MM.DD-N. latest and the dated tags of the normal image come from main.
+# Started by hand: gh workflow run docker-build.yml --ref <this branch>
 on:
-  schedule:
-    # Rebuild on the 1st of every month at midnight Eastern Time (5:00 UTC)
-    # to pick up base-image updates. XCstream itself is installed at
-    # container start, so new XCstream releases need no rebuild.
-    - cron: '0 5 1 * *'
-  # Manual builds from the Actions tab. Pushes never build.
   workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
+  TAG: mackid1993
 
 permissions:
   contents: read
@@ -23,47 +21,26 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       build_date: ${{ steps.v.outputs.build_date }}
       image: ${{ steps.v.outputs.image }}
-      builds: ${{ steps.tags.outputs.builds }}
-      tags: ${{ steps.tags.outputs.tags }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # One image for each line of xcstream-source.txt, and for each architecture.
-      - name: Read the tags to build
-        id: tags
-        run: |
-          python3 - <<'P' | tee -a "$GITHUB_OUTPUT"
-          import json, re
-          rows = [l.split() for l in open("xcstream-source.txt") if l.strip() and not l.lstrip().startswith("#")]
-          assert rows and all(len(r) == 2 and re.fullmatch(r"[a-z0-9][\w.-]*", r[0]) and re.fullmatch(r"[\w.-]+/[\w.-]+", r[1]) for r in rows), rows
-          assert len({r[0] for r in rows}) == len(rows), "a tag is there twice"
-          arches = [("amd64", "ubuntu-latest"), ("arm64", "ubuntu-24.04-arm")]
-          print("builds=" + json.dumps([dict(tag=t, repo=r, arch=a, runner=on) for t, r in rows for a, on in arches]))
-          print("tags=" + json.dumps([t for t, _ in rows]))
-          P
-
       - name: Generate version and lowercase image name
         id: v
         run: |
-          VERSION=$(date +'%Y.%m.%d')-${{ github.run_number }}
-          BUILD_DATE=${{ github.event.head_commit.timestamp }}
-          if [ -z "$BUILD_DATE" ]; then
-            BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
-          fi
-          IMAGE="${{ env.REGISTRY }}/${GITHUB_REPOSITORY,,}"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "build_date=${BUILD_DATE}" >> "$GITHUB_OUTPUT"
-          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
-          echo "Version ${VERSION}, built ${BUILD_DATE}, image ${IMAGE}"
+          echo "version=${TAG}-$(date +'%Y.%m.%d')-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "build_date=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+          echo "image=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
 
-  # Each architecture builds natively (no QEMU), then a manifest joins them.
+  # Each architecture builds natively (no QEMU), then a manifest joins them. The image is
+  # stored without a tag first, so nobody can pull it by name before both have passed.
   build:
     needs: prepare
     strategy:
-      fail-fast: false   # a fault in one tag does not hold up the other
       matrix:
-        include: ${{ fromJson(needs.prepare.outputs.builds) }}
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
@@ -79,7 +56,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push by digest
+      - name: Build and store by digest
         id: build
         uses: docker/build-push-action@v6
         with:
@@ -89,7 +66,6 @@ jobs:
           no-cache: true   # every build gets the newest packages
           build-args: |
             VERSION=${{ needs.prepare.outputs.version }}
-            XCSTREAM_REPO=${{ matrix.repo }}
           labels: |
             org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
             org.opencontainers.image.created=${{ needs.prepare.outputs.build_date }}
@@ -104,40 +80,27 @@ jobs:
         env:
           IMAGE: ${{ needs.prepare.outputs.image }}@${{ steps.build.outputs.digest }}
           WANT: linux-${{ matrix.arch }}
-          REPO: ${{ matrix.repo }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          docker run --rm -e WANT -e REPO -e GITHUB_TOKEN -e XC_INSTALL=/tmp/xc --entrypoint /bin/sh "$IMAGE" -c '
+          docker run --rm -e WANT -e GITHUB_TOKEN -e XC_INSTALL=/tmp/xc --entrypoint /bin/sh "$IMAGE" -c '
             set -e
             uname -m
             BIN=$(xc-update)
             echo "program: $BIN"
             case "$BIN" in *"-$WANT") ;; *) echo "expected a $WANT program"; exit 1 ;; esac
             grep -q "\"arch\": \"$WANT\"" /tmp/xc/.xcstream-install.json
-            grep -q "\"repo\": \"$REPO\"" /tmp/xc/.xcstream-install.json
             "$BIN" --help | head -n 3
             /tmp/xc/bin/ffmpeg -hide_banner -version | head -n 1
           '
 
-      # The page runs on the newest Gunicorn and Flask, so make sure it really
-      # starts, along with an XCstream for each provider, before anything is published.
-      - name: Test that the container starts and its page answers
+      - name: Test the container with no settings, and with two made-up providers
         env:
           IMAGE: ${{ needs.prepare.outputs.image }}@${{ steps.build.outputs.digest }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # else GitHub can refuse to list the releases to a shared runner
         run: |
-          docker run -d --name test -p 7681:7681 -p 5105:30002 -e PAGE_ON_PLAYLIST_PORTS=true -e PUID=1000 -e PGID=1000 -e HOST_IP=127.0.0.1 \
-            -e PROVIDER_1=One -e STREAM_PORT_1=5004 -e PLAYLIST_PORT_1=5005 \
-            -e PROVIDER_2=Two -e STREAM_PORT_2=5104 -e PLAYLIST_PORT_2=5105 "$IMAGE"
-          for i in $(seq 60); do curl -fs http://127.0.0.1:7681/api/health && break; sleep 2; done
-          sleep 5
-          docker logs test
-          curl -fs http://127.0.0.1:7681/ | grep -q 'id="terms"'
-          curl -fs http://127.0.0.1:5105/dashboard | grep -q 'id="terms"'
-          curl -fs http://127.0.0.1:7681/api/state | tee state.json
-          test "$(grep -o '"mode":"initial"' state.json | wc -l)" = 2
-          test "$(docker exec test pgrep -fc '^/data/program/.* --config /data/')" = 2
-          ! docker logs test 2>&1 | grep -q 'web page stopped'
-          docker rm -f test
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install --quiet websocket-client pyte
+          /tmp/venv/bin/python .github/test.py "$IMAGE"
 
       - name: Export digest
         run: |
@@ -148,25 +111,23 @@ jobs:
       - name: Upload digest
         uses: actions/upload-artifact@v4
         with:
-          name: digest-${{ matrix.tag }}-${{ matrix.arch }}
+          name: digest-${{ matrix.arch }}
           path: /tmp/digests/*
           if-no-files-found: error
           retention-days: 1
 
   merge:
     needs: [prepare, build]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        tag: ${{ fromJson(needs.prepare.outputs.tags) }}
     runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ needs.prepare.outputs.image }}
+      DATED: ${{ needs.prepare.outputs.version }}
     steps:
       - name: Download digests
         uses: actions/download-artifact@v4
         with:
           path: /tmp/digests
-          pattern: digest-${{ matrix.tag }}-*
+          pattern: digest-*
           merge-multiple: true
 
       - name: Set up Docker Buildx
@@ -182,15 +143,8 @@ jobs:
       - name: Create and push multi-arch manifest
         working-directory: /tmp/digests
         run: |
-          IMAGE="${{ needs.prepare.outputs.image }}"
-          TAG="${{ matrix.tag }}"
-          DATED="${{ needs.prepare.outputs.version }}"
-          [ "$TAG" = latest ] || DATED="$TAG-$DATED"
           test "$(ls | wc -l)" = 2   # both architectures passed
-          docker buildx imagetools create \
-            -t "${IMAGE}:$TAG" \
-            -t "${IMAGE}:$DATED" \
-            $(printf "${IMAGE}@sha256:%s " *)
+          docker buildx imagetools create -t "${IMAGE}:${TAG}" -t "${IMAGE}:${DATED}" $(printf "${IMAGE}@sha256:%s " *)
 
       - name: Inspect
-        run: docker buildx imagetools inspect "${{ needs.prepare.outputs.image }}:${{ matrix.tag }}"
+        run: docker buildx imagetools inspect "${IMAGE}:${TAG}"

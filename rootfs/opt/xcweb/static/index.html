@@ -5,324 +5,174 @@
 <title>XCstream</title>
 <meta name="theme-color" content="#171d21">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="/xc/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/xc/xterm.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/xterm.css">
 <style>
-  @font-face { font-family: "XC Terminal"; src: url(/xc/terminal.ttf) format("truetype"); }
+  @font-face { font-family: "XC Terminal"; src: url(/terminal.ttf) format("truetype"); }
   /* Everything sits on the terminal's own black, so the page and XCstream read
      as one screen. The accent is the teal in XCstream's logo. */
   :root { color-scheme: dark; --bg: #0a0d0f; --bar: #171d21; --raise: #232c31; --line: #2a343a; --text: #e4ebee; --muted: #93a4ac;
-    --teal: #1fb4d6; --good: #4ade80; --bad: #ff8a80; --mono: Menlo, "SF Mono", "DejaVu Sans Mono", "Cascadia Mono", Consolas, monospace; }
+    --teal: #1fb4d6; --warn: #ffc861; --mono: Menlo, "SF Mono", "DejaVu Sans Mono", "Cascadia Mono", Consolas, monospace; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; flex-direction: column; }
-  button, input { font: inherit; color: inherit; }
+  button { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; color: var(--muted); }
+  button:hover { background: var(--raise); color: var(--text); }
+  button:disabled { opacity: .5; cursor: default; background: none; }
+  button[aria-pressed=true] { background: var(--raise); color: #fff; font-weight: 600; }
   :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 
-  header { display: flex; align-items: stretch; gap: 26px; padding: 0 18px; min-height: 58px; flex: none; background: var(--bar); }
-  header .logo { display: flex; align-items: center; flex: none; background: none; border: 0; padding: 0; cursor: pointer; }
-  header .logo img { display: block; height: 30px; width: 168px; }
-  #tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; align-items: flex-end; }
-  /* The open tab is the same black as the screen under it. */
-  #tabs button { background: none; border: 0; border-radius: 8px 8px 0 0; padding: 0 18px; height: 44px; cursor: pointer; white-space: nowrap; color: var(--muted); }
-  #tabs button:hover { color: var(--text); background: var(--raise); }
-  #tabs button[aria-selected=true] { color: #fff; font-weight: 600; background: var(--bg); }
-  #tabs button:disabled { opacity: .5; cursor: default; background: none; }
-  #tabs button:focus-visible { outline-offset: -3px; }
-  #image { margin-left: auto; align-self: center; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 18px; flex: none; background: var(--bar); }
+  header img { display: block; height: 30px; width: 168px; }
+  #screens { display: flex; gap: 4px; }
+  #hint { color: var(--muted); font-size: 14px; flex: 1; min-width: 0; }
+  #image { white-space: nowrap; font-size: 12.5px; color: var(--muted); }
+  #term { flex: 1; min-height: 0; overflow: hidden; margin: 12px 14px 8px; }
+  #term .xterm-viewport { scrollbar-color: #3a464d transparent; scrollbar-width: thin; }
 
-  .plain { background: none; border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; color: var(--muted); text-decoration: none; }
-  .plain:hover { background: var(--raise); color: var(--text); }
-  .plain[aria-pressed=true] { background: var(--raise); color: #fff; }
-  .primary { background: var(--teal); color: #04161b; font-weight: 600; border: 0; border-radius: 6px; padding: 9px 20px; cursor: pointer; }
-  .primary:hover { background: #4cc7e3; }
-
-  #bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 14px; flex: none; }
-  #bar .hint { color: var(--muted); margin-left: 10px; }
-  #bar .right { margin-left: auto; display: flex; align-items: center; gap: 4px; }
-  #terms { flex: 1; min-height: 0; position: relative; }
-  .term { position: absolute; inset: 12px 14px 8px; visibility: hidden; }
-  .term.on { visibility: visible; }
-  .term .xterm-viewport { scrollbar-color: #3a464d transparent; scrollbar-width: thin; }
-
-  #home { flex: 1; overflow: auto; padding: 48px 24px 72px; }
-  #home > div { max-width: 820px; margin: 0 auto; }
-  #home h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; font-weight: 650; }
-  #home .lead { color: var(--muted); margin: 0 0 30px; max-width: 60ch; }
-  .prov { border-top: 1px solid var(--line); padding: 26px 0 30px; }
-  .prov .top { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
-  .prov .state { color: var(--muted); }
-  .prov[data-ready] .state { color: var(--good); font-weight: 600; }
-  .prov[data-asking] .state { color: #ffc861; font-weight: 600; }
-  .prov .top .acts { margin-left: auto; display: flex; gap: 6px; }
-  .prov h2 { font-size: 20px; line-height: 1.3; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-  .links { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; margin: 18px 0 0; }
-  .links dt { color: var(--muted); }
-  .links dd { margin: 0; }
-  .links code { font: 13.5px/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
-  .err { color: var(--bad); font-size: 14px; }
-
+  dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; padding: 22px 26px 26px;
+    background: var(--bar); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+  dialog::backdrop { background: rgb(0 0 0 / .6); }
+  dialog .top { display: flex; align-items: center; justify-content: space-between; }
+  dialog h1 { font-size: 20px; margin: 0; }
+  dialog p { color: var(--muted); margin: 6px 0 0; }
+  dialog h2 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
+  section { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
+  section .outside { color: var(--warn); }
+  dl { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; margin: 8px 0 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  code { font: 13.5px/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
 
   @media (max-width: 720px) {
-    header { flex-wrap: wrap; gap: 0 14px; padding: 14px 14px 0; }
-    #tabs { order: 3; width: 100%; margin-top: 10px; }
-    #bar .hint { display: none; }
-    #bar .right { margin-left: 0; }
-    #home { padding-top: 32px; }
-    .links { grid-template-columns: minmax(0, 1fr) auto; }
-    .links dt { grid-column: 1 / -1; margin-bottom: -6px; }
-    .prov .top .acts { margin-left: 0; }
+    #hint { order: 9; flex-basis: 100%; }
+    dl { grid-template-columns: minmax(0, 1fr) auto; }
+    dt { grid-column: 1 / -1; margin-bottom: -4px; }
   }
 </style>
 </head>
 <body>
 <header>
-  <button class="logo" id="logo" aria-label="All providers"><img src="/xc/logo-dark.svg" alt="XCstream" width="168" height="30"></button>
-  <div id="tabs" role="tablist" aria-label="Providers"></div>
+  <img src="/logo-dark.svg" alt="XCstream" width="168" height="30">
+  <div id="screens" role="group" aria-label="Screen"><button id="live" type="button">Live</button><button id="setup" type="button">Setup</button></div>
+  <span id="hint" role="status"></span>
+  <button id="open" type="button">Links for players</button>
   <span id="image"></span>
 </header>
+<main id="term"></main>
 
-<main id="home" hidden><div>
-  <h1>Providers</h1>
-  <p class="lead">Set up each provider, then give its links to your player.</p>
+<dialog id="links" aria-labelledby="title">
+  <div class="top"><h1 id="title">Links for players</h1><button id="close" type="button">Close</button></div>
+  <p>Each provider has links of its own. A player with an Xtream login takes the server address with any user name and password.</p>
   <div id="list"></div>
-</div></main>
+</dialog>
 
-<div id="bar" hidden>
-  <button class="plain" id="setup">Setup</button>
-  <button class="plain" id="keep">Keep my old settings</button>
-  <span class="hint" id="hint"></span>
-  <span class="right"><button class="plain" id="copypl">Copy playlist link</button><button class="plain" id="copyepg">Copy guide link</button></span>
-</div>
-<div id="terms" hidden></div>
-
-<script src="/xc/xterm.js"></script>
-<script src="/xc/addon-fit.js"></script>
+<script src="/xterm.js"></script>
+<script src="/addon-fit.js"></script>
 <script>
-(() => {
+(async () => {
   const $ = (id) => document.getElementById(id);
-  const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const HINTS = {
     live: "",
-    setup: "Now in Setup. To save and leave, press S, then Enter. To leave without saving, press Q.",
+    setup: "All channels are off while Setup is open. Press S and Enter to save; it then closes by itself. Press Q to leave without saving.",
     initial: "Use your keyboard to answer XCstream's questions.",
-    asking: "XCstream hasn't started. Its screen below says why.",
-    starting: "Starting\u2026",
+    starting: "Starting\u2026 If XCstream asks for something below, answer it with your keyboard.",
   };
-  const STATES = { live: "Set up and running", setup: "Set up. Settings are open", initial: "Not set up yet", starting: "Starting\u2026", asking: "Needs your attention", error: "Not started" };
-  let provs = [], host = "", front = false, open = null;   // open: provider number, or 0 for the front page
-  const cur = () => provs.find((p) => p.n === open);
-  // XCstream's own port, at the address players use.
-  const link = (p, file) => `http://${host || location.hostname}:${p.port}/${file}`;
+  let state = { mode: "", providers: [] };
 
-  // Each provider's tab is on that provider's own port. (An older compose file doesn't
-  // put the page there; then all tabs stay here.)
-  const away = (p) => front && String(p.port) !== location.port;
-  function go(n) {
-    const p = provs.find((x) => x.n === n);
-    if (p && !p.error && away(p)) location.href = `http://${location.hostname}:${p.port}/`;
-    else show(n);
-  }
-
-  // ---- one terminal per provider, made the first time its tab is opened ----
+  // ---- the terminal ----
+  // It measures its font once, when it is made, so have that ready first.
+  await document.fonts.load('14px "XC Terminal"', "\u2500a").catch(() => {});
   const enc = new TextEncoder();
-  const terms = {};
-  function terminal(n) {
-    if (terms[n]) return terms[n];
-    const el = document.createElement("div");
-    el.className = "term";
-    $("terms").append(el);
-    const t = terms[n] = { el, mode: null };
-    const term = t.term = new Terminal({
-      fontFamily: 'Menlo, "XC Terminal", monospace',
-      fontSize: 14, scrollback: 3000, cursorBlink: false,
-      theme: { background: "#0a0d0f", foreground: "#dfe7ea", cursor: "#1fb4d6", selectionBackground: "#1b5566" },
-    });
-    const fit = t.fit = new FitAddon.FitAddon();
-    term.loadAddon(fit);
-    term.open(el);
-    fit.fit();
-    let ws = null;
-    const size = () => JSON.stringify({ columns: term.cols, rows: term.rows });
-    (function connect() {
-      ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/xc/ws?provider=" + n);
-      ws.binaryType = "arraybuffer";
-      ws.onopen = () => {
-        term.reset();
-        if (t.mode === "live") term.write("\x1b[?25l");
-        ws.send(size());
-      };
-      ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
-      ws.onclose = () => setTimeout(connect, 1500);
-    })();
-    const send = (m) => { if (ws.readyState === 1) ws.send(m); };
-    term.onData((d) => send(enc.encode(d)));   // keys go as bytes, the size as text
-    term.onResize(() => send(size()));
-    return t;
-  }
-  new ResizeObserver(() => { if (open && terms[open]) terms[open].fit.fit(); }).observe($("terms"));
-
-  // ---- tabs ----
-  function show(n, keep) {
-    if (n && !provs.some((p) => p.n === n && !p.error)) n = 0;
-    open = n;
-    $("home").hidden = n !== 0;
-    $("bar").hidden = $("terms").hidden = n === 0;
-    if (n) {
-      const t = terminal(n);
-      Object.values(terms).forEach((x) => x.el.classList.toggle("on", x === t));
-      t.fit.fit();
-      t.term.focus();
-    } else fillHome();
-    if (!keep) history.replaceState(null, "", !n ? "#providers" : front ? location.pathname : "#" + n);
-    draw();
-  }
-  $("logo").addEventListener("click", () => show(0));
-  $("tabs").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) +b.dataset.n ? go(+b.dataset.n) : show(0); });
-  $("tabs").addEventListener("keydown", (ev) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
-    if (!step) return;
-    const all = [...$("tabs").children];
-    all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+  const term = new Terminal({
+    fontFamily: 'Menlo, "XC Terminal", monospace',
+    fontSize: 14, scrollback: 3000, cursorBlink: false,
+    theme: { background: "#0a0d0f", foreground: "#dfe7ea", cursor: "#1fb4d6", selectionBackground: "#1b5566" },
   });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open($("term"));
+  fit.fit();
+  term.focus();
+  let ws;
+  const size = () => JSON.stringify({ columns: term.cols, rows: term.rows });
+  const send = (m) => { if (ws.readyState === 1) ws.send(m); };
+  (function connect() {
+    ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => { term.reset(); ws.send(size()); };
+    ws.onmessage = (ev) => term.write(new Uint8Array(ev.data));
+    ws.onclose = () => setTimeout(connect, 1500);
+  })();
+  term.onData((d) => send(enc.encode(d)));   // keys go as bytes, the size as text
+  term.onResize(() => send(size()));
+  new ResizeObserver(() => fit.fit()).observe($("term"));
 
-  function draw() {
-    const want = [{ n: 0, name: "Providers" }, ...provs];
-    const tabs = $("tabs");
-    while (tabs.children.length < want.length) { const b = document.createElement("button"); b.setAttribute("role", "tab"); tabs.append(b); }
-    want.forEach((p, i) => {
-      const b = tabs.children[i];
-      b.dataset.n = p.n;
-      b.disabled = !!p.error;
-      if (b.textContent !== p.name) b.textContent = p.name;
-      b.setAttribute("aria-selected", p.n === open);
-      b.tabIndex = p.n === open ? 0 : -1;
-    });
-    const p = cur();
-    document.title = p ? `${p.name} - XCstream` : "XCstream";
-    if (p) {
-      // In Setup there is only text here: XCstream's own keys lead out of it.
-      $("setup").hidden = p.mode === "setup" || p.mode === "initial";
-      $("keep").hidden = !p.redoing;
-      const hint = p.redoing ? "Starting over. Your old settings are safe until you finish." : HINTS[p.mode] || "";
-      if ($("hint").textContent !== hint) $("hint").textContent = hint;
+  // ---- Live and Setup ----
+  async function show(mode, question) {
+    const now = state.mode === "setup" ? "setup" : "live";
+    if (mode !== now && confirm(question)) {
+      await fetch("/api/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) }).catch(() => {});
     }
-    document.querySelectorAll(".prov").forEach((el) => {
-      const q = provs.find((x) => x.n === +el.dataset.n);
-      el.toggleAttribute("data-ready", q.mode === "live" || q.mode === "setup");
-      el.toggleAttribute("data-asking", q.mode === "asking" || q.mode === "error");
-      el.querySelector(".links").hidden = !!q.error || (q.mode === "initial" && !q.redoing);
-      el.querySelector(".acts").hidden = !!q.error;
-      el.querySelector(".again").hidden = el.querySelector(".settings").hidden = q.mode === "initial";
-      el.querySelector(".keep").hidden = !q.redoing;
-      el.querySelector(".state").textContent = q.error ? `Not started. ${q.error}` : q.redoing ? "Starting over. Your old settings are safe" : STATES[q.mode];
-      el.querySelector(".primary").textContent = q.redoing ? "Continue" : q.mode === "initial" ? "Set up" : "Open";
-    });
+    term.focus();
   }
+  $("setup").addEventListener("click", () => show("setup", "Open Setup? The channels of all providers stop until you leave it."));
+  $("live").addEventListener("click", () => show("live", "Leave Setup? Changes you have not saved are lost."));
 
-  // ---- XCstream's own screens ----
-  // Its settings menu, with what is set now.
-  async function setup(p) {
-    if (p.mode !== "setup") await post("/xc/api/mode", { provider: p.n, mode: "setup" });
-    go(p.n);
-  }
-  // Out of a setup that was started over: xc-run puts the settings from before back.
-  const keep = (p) => post("/xc/api/mode", { provider: p.n, mode: "live" });
-  // Its first-time setup, from the beginning.
-  async function wizard(p) {
-    if (!confirm(`Start over with ${p.name}?\n\nThis runs first-time setup from the beginning, and its channels stop until you finish. To only change a setting, use Setup instead.\n\nYou can go back to your current settings at any point before the end.`)) return;
-    await post("/xc/api/mode", { provider: p.n, mode: "initial" });
-    go(p.n);
-  }
-
-  // ---- front page ----
-  function fillHome() {
-    $("list").replaceChildren(...provs.map((p) => {
+  // ---- links ----
+  function fill() {
+    $("list").replaceChildren(...state.providers.map((p) => {
       const el = document.createElement("section");
-      el.className = "prov";
-      el.dataset.n = p.n;
-      el.innerHTML = `<div class="top"><h2></h2><span class="state"></span>
-        <span class="acts"><button type="button" class="plain again">Start over</button><button type="button" class="plain settings">Setup</button><button type="button" class="plain keep">Keep my old settings</button><button type="button" class="primary"></button></span></div>
-        <dl class="links"><dt>Playlist</dt><dd><code></code></dd><button type="button" class="plain">Copy</button>
-        <dt>Guide</dt><dd><code></code></dd><button type="button" class="plain">Copy</button></dl>`;
-      el.querySelector("h2").textContent = p.name;
-      el.querySelector(".primary").addEventListener("click", () => go(p.n));
-      el.querySelector(".again").addEventListener("click", () => wizard(p));
-      el.querySelector(".settings").addEventListener("click", () => setup(provs.find((x) => x.n === p.n)));
-      el.querySelector(".keep").addEventListener("click", () => keep(p));
-      const codes = el.querySelectorAll("code"), copies = el.querySelectorAll(".links button");
-      ["playlist.m3u", "epg.xml"].forEach((f, i) => {
-        codes[i].textContent = link(p, f);
-        copies[i].setAttribute("aria-label", `Copy the ${i ? "guide" : "playlist"} link for ${p.name}`);
-        copies[i].addEventListener("click", () => copy(codes[i].textContent, copies[i]));
-      });
+      el.innerHTML = "<h2></h2><p></p><dl></dl>";
+      el.children[0].textContent = p.name;
+      const note = !p.port || state.mode === "initial" ? "Not set up yet." : p.outside
+        ? "Players can't reach it: its ports are not between FIRST_PORT and LAST_PORT in .env. Choose two that are: Setup, Providers, this provider, Settings, Network." : "";
+      el.children[1].textContent = note;
+      el.children[1].className = p.outside ? "outside" : "";
+      el.children[1].hidden = !note;
+      if (note) return el;
+      const at = `http://${state.host || location.hostname}:${p.port}`;
+      for (const [what, url] of [["Playlist", at + "/playlist.m3u"], ["Guide", at + "/epg.xml"], ["Xtream server", at]]) {
+        const dt = document.createElement("dt"), dd = document.createElement("dd"), code = document.createElement("code"), b = document.createElement("button");
+        dt.textContent = what; code.textContent = url; dd.append(code);
+        b.type = "button"; b.textContent = "Copy"; b.setAttribute("aria-label", `Copy: ${what}, ${p.name}`);
+        b.addEventListener("click", () => copy(url, b));
+        el.children[2].append(dt, dd, b);
+      }
       return el;
     }));
   }
-  async function copy(text, btn) {
+  async function copy(text, button) {
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {   // plain http pages don't have the clipboard API
       const t = document.createElement("textarea");
       t.value = text; t.style.position = "fixed"; t.style.opacity = 0;
-      document.body.append(t); t.select(); ok = document.execCommand("copy"); t.remove();
+      $("links").append(t); t.select(); ok = document.execCommand("copy"); t.remove();   // inside the dialog: nothing outside it can be selected
     }
-    const was = btn.dataset.label || (btn.dataset.label = btn.textContent);
-    btn.textContent = ok ? "Copied" : "Couldn't copy";
-    setTimeout(() => (btn.textContent = was), 1500);
+    button.textContent = ok ? "Copied" : "Couldn't copy";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
   }
-  $("copypl").addEventListener("click", () => copy(link(cur(), "playlist.m3u"), $("copypl")));
-  $("copyepg").addEventListener("click", () => copy(link(cur(), "epg.xml"), $("copyepg")));
+  $("open").addEventListener("click", () => $("links").showModal());
+  $("close").addEventListener("click", () => $("links").close());
+  $("links").addEventListener("close", () => term.focus());
 
-  // ---- XCstream's own screens ----
-  $("setup").addEventListener("click", () => setup(cur()));
-  $("keep").addEventListener("click", () => { keep(cur()); terms[open].term.focus(); });
-
-  async function load() {
-    const r = await fetch("/xc/api/state", { cache: "no-store" });
-    const s = await r.json();
-    // The providers changed in .env: start over with the new ones.
-    const which = JSON.stringify([s.host, s.providers.map((p) => [p.n, p.name, p.port, p.error])]);
-    if (load.which && load.which !== which) { location.reload(); return; }
-    load.which = which;
-    provs = s.providers; host = s.host; front = s.front;
-    $("image").textContent = "Docker image " + s.image;
-    provs.forEach((p) => {
-      const t = terms[p.n];
-      if (t && t.mode !== p.mode) {
-        t.mode = p.mode;
-        // XCstream hides the cursor on its live screen only when it starts;
-        // a browser that attaches later would otherwise show one.
-        t.term.write(p.mode === "live" ? "\x1b[?25l" : "\x1b[?25h");
-      }
-    });
-  }
-  const fromHash = () => {
-    if (front) {
-      const p = provs.find((x) => !away(x));
-      if (!p || location.hash === "#providers") return 0;
-      return p.n;
-    }
-    return +(location.hash.match(/^#(\d+)/) || [])[1] || 0;
-  };
-  (async function begin() {
-    // The terminal measures its font once, when it is made, so have it ready first.
-    await document.fonts.load('14px "XC Terminal"', "\u2500a").catch(() => {});
-    tick();
-  })();
-  async function tick() {
+  (async function tick() {
     try {
-      await load();
-      if (open === null && provs.length) {
-        // Everything set up: straight to the first provider. Otherwise the front page.
-        show(front || location.hash ? fromHash() : provs.every((p) => !p.error && p.mode !== "initial") ? provs[0].n : 0, true);
-      } else draw();
+      const was = JSON.stringify(state);
+      state = await (await fetch("/api/state", { cache: "no-store" })).json();
+      if (JSON.stringify(state) !== was) {   // else a link that is being selected would jump
+        fill();
+        $("hint").textContent = HINTS[state.mode];
+        $("image").textContent = "Docker image " + state.image;
+        $("live").setAttribute("aria-pressed", state.mode !== "setup");
+        $("setup").setAttribute("aria-pressed", state.mode === "setup");
+        $("setup").disabled = state.mode === "initial";   // the first setup is already open
+      }
     } catch (e) {}
     setTimeout(tick, 1000);
-  }
-  window.addEventListener("hashchange", () => show(fromHash(), true));
-
+  })();
 })();
 </script>
 </body>

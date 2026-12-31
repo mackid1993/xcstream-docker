@@ -1,21 +1,19 @@
 """The web page: a Flask app, served by Gunicorn.
 
-It shows each provider's terminal, switches XCstream between its Live screen and
-Setup, and lists the links for players. No playlist, guide or video passes through
-here. The page is on its own port and, through front.py, on every provider's, so
-everything it loads is under /xc/, which XCstream doesn't use. Restarting it does
-not affect XCstream."""
-import os, socket, struct, threading
+It shows XCstream's terminal, switches it between its Live screen and Setup, and
+lists the links for players. No playlist, guide or video passes through here.
+Restarting it does not affect XCstream."""
+import json, os, socket, struct, threading
 from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, request, send_from_directory
 from flask_sock import Sock
 from simple_websocket import ConnectionClosed
 
-import providers
-from providers import HOST_IP, PROVIDERS
-
 HERE = os.path.dirname(os.path.abspath(__file__))
+CONFIG = os.environ["XC_CONFIG"]
+RUN = os.environ["XC_RUN"]
+FIRST, LAST = int(os.environ["FIRST_PORT"]), int(os.environ["LAST_PORT"])
 try:
     IMAGE = open(os.path.join(HERE, "VERSION")).read().strip() or "local"
 except OSError:
@@ -25,17 +23,6 @@ app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 65536
 app.config["SOCK_SERVER_OPTIONS"] = {"ping_interval": 25, "max_message_size": 1 << 20}
 sock = Sock(app)
-
-
-def without_prefix(wsgi):
-    def call(environ, start):
-        if environ["PATH_INFO"].startswith("/xc/"):
-            environ["PATH_INFO"] = environ["PATH_INFO"][3:]
-        return wsgi(environ, start)
-    return call
-
-
-app.wsgi_app = without_prefix(app.wsgi_app)
 
 
 @app.before_request
@@ -57,45 +44,86 @@ def headers(r):
     return r
 
 
-def body():
-    d = request.get_json(silent=True)
-    return d if isinstance(d, dict) else {}
-
-
-# ---------------------------------------------------------------- pages
 @app.get("/")
-@app.get("/dashboard")
-@app.get("/dashboard/")
-def index():
-    return send_from_directory(os.path.join(HERE, "static"), "index.html")
-
-
 @app.get("/<name>")
-def static_file(name):
+def page(name="index.html"):
     return send_from_directory(os.path.join(HERE, "static"), name)
 
 
-# ---------------------------------------------------------------- XCstream
 @app.get("/api/health")
 def health():
     return jsonify(ok=True)
 
 
+# ---------------------------------------------------------------- XCstream
+def settings(path):
+    try:
+        d = json.load(open(path, encoding="utf-8-sig"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def providers():
+    """Name and playlist port of each. `outside`: a port of it is not one that Docker opens."""
+    main = settings(CONFIG)
+    found = [{"name": main.get("provider_name") or "Provider 1", "port": FIRST + 1, "outside": False}]
+    for p in main.get("providers") or []:
+        try:
+            d = settings(os.path.join(os.path.dirname(CONFIG), "providers", p["folder"], "XCstream.json"))
+            ports = d.get("proxy_port"), d.get("dashboard_port")
+            found.append({"name": p["name"], "port": ports[1], "outside": any(x and not FIRST <= x <= LAST for x in ports)})
+        except (TypeError, KeyError):   # edited by hand; XCstream says what is wrong with it
+            pass
+    return found
+
+
+def listening(port):
+    for f in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            for r in map(str.split, open(f)):
+                if r[3] == "0A" and int(r[1].rsplit(":", 1)[1], 16) == port:
+                    return True
+        except OSError:
+            pass
+    return False
+
+
 @app.get("/api/state")
 def state():
-    procs, open_ports = providers.running(), providers.listening()
-    return jsonify(image=IMAGE, host=HOST_IP, front=providers.FRONT, providers=[
-        {"n": p.n, "name": p.name, "mode": p.mode(procs, open_ports), "redoing": p.redoing(),
-         "port": p.ports()[1], "error": p.error} for p in PROVIDERS])
+    try:
+        mode = open(os.path.join(RUN, "mode")).read()
+    except OSError:
+        mode = "live"
+    if mode != "setup":
+        mode = "initial" if not os.path.exists(CONFIG) else "live" if listening(FIRST + 1) else "starting"
+    return jsonify(image=IMAGE, host=os.environ.get("XC_M3U_HOST", ""), mode=mode, providers=providers())
+
+
+def terminal():
+    s = socket.socket(socket.AF_UNIX)
+    try:
+        s.connect(os.path.join(RUN, "terminal.sock"))
+    except OSError:
+        s.close()
+        raise
+    return s
+
+
+def frame(kind, data):
+    return struct.pack(">BI", kind, len(data)) + data
 
 
 @app.post("/api/mode")
 def mode():
-    d = body()
-    p = next((p for p in PROVIDERS if p.n == d.get("provider") and not p.error), None)
-    if not p or d.get("mode") not in ("live", "setup", "initial"):
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict) or d.get("mode") not in ("live", "setup"):
         return jsonify(error="bad request"), 400
-    p.switch(d["mode"])
+    try:
+        with terminal() as s:
+            s.sendall(frame(2, d["mode"].encode()))
+    except OSError:
+        return jsonify(error="XCstream's terminal is not running"), 503
     return jsonify(ok=True)
 
 
@@ -105,7 +133,7 @@ room = threading.BoundedSemaphore(450)
 
 
 @sock.route("/ws")
-def terminal(ws):
+def screen(ws):
     if room.acquire(blocking=False):
         try:
             show(ws)
@@ -114,14 +142,9 @@ def terminal(ws):
 
 
 def show(ws):
-    p = next((p for p in PROVIDERS if str(p.n) == request.args.get("provider") and not p.error), None)
-    if not p:
-        return
-    term = socket.socket(socket.AF_UNIX)
     try:
-        term.connect(p.socket)
+        term = terminal()
     except OSError:
-        term.close()
         return
 
     def output():
@@ -140,8 +163,7 @@ def show(ws):
         while True:
             data = ws.receive()
             # A text message is the window's size, a binary one is keys.
-            kind, data = (1, data.encode()) if isinstance(data, str) else (0, data)
-            term.sendall(struct.pack(">BI", kind, len(data)) + data)
+            term.sendall(frame(1, data.encode()) if isinstance(data, str) else frame(0, data))
     except (OSError, ConnectionClosed):
         pass
     finally:
