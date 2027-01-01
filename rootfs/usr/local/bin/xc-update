@@ -53,7 +53,9 @@ def installed():
 
 
 def newest():
-    for rel in json.load(get(f"https://api.github.com/repos/{REPO}/releases?per_page=20")):
+    # By date, because GitHub's own order is not: it can have fork.9 before fork.10.
+    found = json.load(get(f"https://api.github.com/repos/{REPO}/releases?per_page=100"))
+    for rel in sorted(found, key=lambda r: r.get("published_at") or "", reverse=True):
         if rel.get("draft"):
             continue
         assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
