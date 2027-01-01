@@ -19,8 +19,8 @@
     font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; flex-direction: column; }
   button { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; color: var(--muted); }
-  button:hover { background: var(--raise); color: var(--text); }
-  button:disabled { opacity: .5; cursor: default; background: none; }
+  button:hover { background-color: var(--raise); color: var(--text); }
+  button:disabled { opacity: .5; cursor: default; background-color: transparent; }
   button[aria-pressed=true] { background: var(--raise); color: #fff; font-weight: 600; }
   :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 
@@ -35,7 +35,9 @@
   #links { position: relative; }
   #menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; width: min(620px, calc(100vw - 24px)); padding: 14px 16px 16px;
     background: var(--bar); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / .5); }
-  select { font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; width: 100%; }
+  select { font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 6px; padding: 6px 36px 6px 12px; width: 100%; appearance: none; cursor: pointer; }
+  select, #open { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%239aa7ad' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+  #open { padding-right: 34px; }
   dl { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; margin: 12px 0 0; }
   dt { color: var(--muted); }
   dd { margin: 0; }
@@ -55,7 +57,7 @@
   <div id="screens" role="group" aria-label="Screen"><button id="live" type="button">Live</button><button id="setup" type="button">Setup</button><button id="again" type="button">Initial Setup</button><button id="restart" type="button">Restart</button></div>
   <span id="hint" role="status"></span>
   <div id="links">
-    <button id="open" type="button" aria-expanded="false" aria-controls="menu">Links &#9662;</button>
+    <button id="open" type="button" aria-expanded="false" aria-controls="menu">Links</button>
     <div id="menu" hidden><select id="which" aria-label="Provider"></select><dl id="list"></dl></div>
   </div>
   <span id="image"></span>
@@ -133,7 +135,7 @@
     const p = state.providers[$("which").value] || state.providers[0];
     if (!p) return;
     const at = `http://${state.host || location.hostname}:${state.port}`, own = at + p.at, key = p.at && p.password ? `?password=${encodeURIComponent(p.password)}` : "";
-    $("list").replaceChildren(...[["M3U", own + "/playlist.m3u" + key], ["XMLTV", own + "/epg.xml" + key], ["Xtream server", at], ["User name", p.user], ["Password", p.password || "Not made yet: start XCstream once"]].flatMap(([what, url]) => {
+    $("list").replaceChildren(...[["M3U", own + "/playlist.m3u" + key], ...(p.guide ? [["XMLTV", own + "/epg.xml" + key]] : []), ["Xtream server", at], ["User name", p.user], ["Password", p.password || "Not made yet: start XCstream once"]].flatMap(([what, url]) => {
       const dt = document.createElement("dt"), dd = document.createElement("dd"), code = document.createElement("code"), b = document.createElement("button");
       dt.textContent = what; code.textContent = url; dd.append(code);
       b.type = "button"; b.textContent = "Copy"; b.setAttribute("aria-label", `Copy ${what}`);
@@ -177,13 +179,13 @@
         fill();
         $("hint").textContent = HINTS[state.mode];
         $("image").textContent = state.image;
-        $("live").setAttribute("aria-pressed", !inSetup());
+        $("live").setAttribute("aria-pressed", !inSetup() && state.mode !== "initial");
         $("setup").setAttribute("aria-pressed", state.mode === "setup");
         $("setup").disabled = $("again").disabled = $("restart").disabled = $("open").disabled = state.mode === "initial";   // the first setup is already open
         $("restart").hidden = inSetup();
         const again = state.mode === "initial-setup";
         $("again").textContent = again ? "Exit Initial Setup" : "Initial Setup";
-        $("again").setAttribute("aria-pressed", again);
+        $("again").setAttribute("aria-pressed", again || state.mode === "initial");
         $("live").hidden = $("setup").hidden = again;   // one way out, and it is clear
       }
     } catch (e) {}
