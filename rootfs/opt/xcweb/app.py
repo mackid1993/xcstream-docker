@@ -83,11 +83,13 @@ def providers():
     first = re.sub(r"[^a-z0-9]+", "-", str(main.get("provider_name") or "").lower()).strip("-")[:30] or "xcstream"   # as in xcstream/frontdoor.py
     while any(isinstance(p, dict) and p.get("folder") == first for p in main.get("providers") or []):
         first += "-1"
+    first = main.get("player_user") or first   # one that was chosen in Setup
     found = [{"name": main.get("provider_name") or "Provider 1", "user": first, "password": word(main), "at": "", "guide": guide(main)}]
     for p in main.get("providers") or []:
         try:
             user = p["folder"] + ("-tv" if p["folder"] == "xcstream" else "")   # as in xcstream/frontdoor.py
             theirs = settings(os.path.join(os.path.dirname(CONFIG), "providers", p["folder"], "XCstream.json"))
+            user = theirs.get("player_user") or user
             found.append({"name": p["name"], "user": user, "password": word(theirs), "at": "/p/" + user, "guide": guide(theirs)})
         except (TypeError, KeyError):   # edited by hand; XCstream says what is wrong with it
             pass
