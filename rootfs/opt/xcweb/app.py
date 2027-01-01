@@ -1,7 +1,7 @@
 """The web page: a Flask app, served by Gunicorn.
 
-It shows XCstream's terminal, switches it between its Live screen and Setup, and
-lists the links for players. No playlist, guide or video passes through here.
+It shows XCstream's terminal, with buttons for Live, Setup and Restart, and the links
+for players. No playlist, guide or video passes through here.
 Restarting it does not affect XCstream."""
 import json, os, socket, struct, threading
 from urllib.parse import urlsplit

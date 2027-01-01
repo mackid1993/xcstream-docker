@@ -16,7 +16,7 @@ Xtream login.
 ## What the container does
 
 - **One XCstream for up to 20 providers.** Each has its own login or playlist, guide, tuners and log. All are at the same two ports, each with its own login, and Coaxial can be the source.
-- **Its terminal in your browser.** One page shows XCstream's own terminal and switches it between Live and Setup. If the page stops, your channels keep playing.
+- **Its terminal in your browser.** One page shows XCstream's own terminal and has buttons for Live, Setup and Restart. If the page stops, your channels keep playing.
 - **Nothing in between.** Your players connect to XCstream directly.
 - **Always the newest release.** XCstream is not in the image. At every start the container looks for a newer release, downloads it, checks it against the release's `SHA256SUMS`, and tries it once before it is put in place. If GitHub can't be reached, the installed copy starts.
 - **For Intel, AMD and ARM.** The container picks the package for the machine it runs on.
@@ -236,7 +236,7 @@ If it says `port is already allocated`, see [Ports](#ports).
 **5. Open the page** at `http://<HOST_IP>:7681` and answer XCstream's questions
 about your first provider. When it has saved your answers, it starts by itself.
 
-**6. Add it to your player.** Press **Links for players** and copy the playlist
+**6. Add it to your player.** Press **Links** and copy the playlist
 link, or use the Xtream server address with the user name and password shown there.
 
 ## Use Coaxial
@@ -253,10 +253,10 @@ machine, because `127.0.0.1` is the container itself.
 2. Choose **Providers**, then **Add Provider**, and enter a name. Press Enter once more when it says that your other changes are saved too.
 3. The new provider's own Setup opens. Choose its source, guide and tuners, and save.
 4. You are back in the first Setup. Press **S**, then **Enter**. Setup closes by itself after 20 seconds, or at once with another Enter, and all providers start.
-5. **Links for players** now has the links of the new one. Add it to your player as another playlist or login: the lists of providers are not mixed.
+5. **Links** now has the links of the new one. Add it to your player as another playlist or login: the lists of providers are not mixed.
 
 The last page of the new provider's Setup can show links with the container's own
-address. Use the ones from **Links for players**. The playlists have the right one.
+address. Use the ones from **Links**. The playlists have the right one.
 
 **Remove**, in the same place, takes a provider off the list. Its folder stays, so
 delete that yourself if you don't want to keep it.
@@ -283,7 +283,7 @@ and then **Enter** saves, and **Q** leaves without saving.
 | `5004` | Channels of all providers. `STREAM_PORT` in `.env` changes it. |
 | `5005` | Playlist, guide and Xtream login of all providers. `PLAYLIST_PORT` in `.env` changes it. |
 
-Each provider has its own user name and password, and these say which one a player gets. **Links for players**
+Each provider has its own user name and password, and these say which one a player gets. **Links**
 on the page shows them. The passwords are made at random.
 
 The numbers are the same inside and outside the container, because XCstream writes them into its playlists.

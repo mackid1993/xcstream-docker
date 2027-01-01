@@ -32,41 +32,35 @@
   #term { flex: 1; min-height: 0; overflow: hidden; margin: 12px 14px 8px; }
   #term .xterm-viewport { scrollbar-color: #3a464d transparent; scrollbar-width: thin; }
 
-  dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; padding: 22px 26px 26px;
-    background: var(--bar); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
-  dialog::backdrop { background: rgb(0 0 0 / .6); }
-  dialog .top { display: flex; align-items: center; justify-content: space-between; }
-  dialog h1 { font-size: 20px; margin: 0; }
-  dialog p { color: var(--muted); margin: 6px 0 0; }
-  dialog h2 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
-  section { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
-  dl { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; margin: 8px 0 0; }
+  #links { position: relative; }
+  #menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; width: min(620px, calc(100vw - 24px)); padding: 14px 16px 16px;
+    background: var(--bar); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / .5); }
+  select { font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; width: 100%; }
+  dl { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; margin: 12px 0 0; }
   dt { color: var(--muted); }
   dd { margin: 0; }
-  code { font: 13.5px/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
+  code { font: 13px/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
 
   @media (max-width: 720px) {
     #hint { order: 9; flex-basis: 100%; }
     dl { grid-template-columns: minmax(0, 1fr) auto; }
     dt { grid-column: 1 / -1; margin-bottom: -4px; }
+    #links { position: static; } #menu { left: 12px; right: 12px; top: auto; width: auto; }
   }
 </style>
 </head>
 <body>
 <header>
   <img src="/logo-dark.svg" alt="XCstream" width="168" height="30">
-  <div id="screens" role="group" aria-label="Screen"><button id="live" type="button">Live</button><button id="setup" type="button">Setup</button></div>
+  <div id="screens" role="group" aria-label="Screen"><button id="live" type="button">Live</button><button id="setup" type="button">Setup</button><button id="restart" type="button">Restart</button></div>
   <span id="hint" role="status"></span>
-  <button id="open" type="button">Links for players</button>
+  <div id="links">
+    <button id="open" type="button" aria-expanded="false" aria-controls="menu">Links &#9662;</button>
+    <div id="menu" hidden><select id="which" aria-label="Provider"></select><dl id="list"></dl></div>
+  </div>
   <span id="image"></span>
 </header>
 <main id="term"></main>
-
-<dialog id="links" aria-labelledby="title">
-  <div class="top"><h1 id="title">Links for players</h1><button id="close" type="button">Close</button></div>
-  <p>Each provider has links of its own. A player with an Xtream login takes the server address with any user name and password.</p>
-  <div id="list"></div>
-</dialog>
 
 <script src="/xterm.js"></script>
 <script src="/addon-fit.js"></script>
@@ -111,61 +105,76 @@
 
   // ---- Live and Setup ----
   async function show(mode, question) {
-    const now = state.mode === "setup" ? "setup" : "live";
-    if (mode !== now && confirm(question)) {
+    if (confirm(question)) {
       await fetch("/api/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) }).catch(() => {});
     }
     term.focus();
   }
-  $("setup").addEventListener("click", () => show("setup", "Open Setup? The channels of all providers stop until you leave it."));
-  $("live").addEventListener("click", () => show("live", "Leave Setup? Changes you have not saved are lost."));
+  $("setup").addEventListener("click", () => state.mode === "setup" ? term.focus() : show("setup", "Open Setup? The channels of all providers stop until you leave it."));
+  $("live").addEventListener("click", () => state.mode !== "setup" ? term.focus() : show("live", "Leave Setup? Changes you have not saved are lost."));
+  $("restart").addEventListener("click", () => show("live", "Restart XCstream? All channels stop for a moment."));
 
   // ---- links ----
+  // XCstream shows the provider on its screen in reverse: the menu opens with that one.
+  function onScreen() {
+    const line = term.buffer.active.getLine(term.buffer.active.viewportY), cell = term.buffer.active.getNullCell();
+    let text = "";
+    for (let x = 0; line && x < term.cols; x++) if (line.getCell(x, cell) && cell.isInverse()) text += cell.getChars();
+    const number = parseInt(text, 10);
+    return number >= 1 && number <= state.providers.length ? number - 1 : 0;
+  }
   function fill() {
-    $("list").replaceChildren(...state.providers.map((p) => {
-      const el = document.createElement("section");
-      el.innerHTML = "<h2></h2><p></p><dl></dl>";
-      el.children[0].textContent = p.name;
-      const note = state.mode === "initial" ? "Not set up yet." : "";
-      el.children[1].textContent = note;
-      el.children[1].hidden = !note;
-      if (note) return el;
-      const at = `http://${state.host || location.hostname}:${state.port}`, own = at + p.at, key = p.at && p.password ? `?password=${encodeURIComponent(p.password)}` : "";
-      for (const [what, url] of [["Playlist", own + "/playlist.m3u" + key], ["Guide", own + "/epg.xml" + key], ["Xtream server", at], ["User name", p.user], ["Password", p.password || "Start XCstream once, then open this again"]]) {
-        const dt = document.createElement("dt"), dd = document.createElement("dd"), code = document.createElement("code"), b = document.createElement("button");
-        dt.textContent = what; code.textContent = url; dd.append(code);
-        b.type = "button"; b.textContent = "Copy"; b.setAttribute("aria-label", `Copy: ${what}, ${p.name}`);
-        b.addEventListener("click", () => copy(url, b));
-        el.children[2].append(dt, dd, b);
-      }
-      return el;
+    const p = state.providers[$("which").value] || state.providers[0];
+    if (!p) return;
+    const at = `http://${state.host || location.hostname}:${state.port}`, own = at + p.at, key = p.at && p.password ? `?password=${encodeURIComponent(p.password)}` : "";
+    $("list").replaceChildren(...[["M3U", own + "/playlist.m3u" + key], ["XMLTV", own + "/epg.xml" + key], ["Xtream server", at], ["User name", p.user], ["Password", p.password || "Not made yet: start XCstream once"]].flatMap(([what, url]) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd"), code = document.createElement("code"), b = document.createElement("button");
+      dt.textContent = what; code.textContent = url; dd.append(code);
+      b.type = "button"; b.textContent = "Copy"; b.setAttribute("aria-label", `Copy ${what}`);
+      b.addEventListener("click", () => copy(url, b));
+      return [dt, dd, b];
     }));
+  }
+  function names() {
+    const chosen = $("which").value;
+    $("which").replaceChildren(...state.providers.map((p, i) => new Option(p.name, i)));
+    $("which").value = state.providers[chosen] ? chosen : 0;
+    $("which").hidden = state.providers.length < 2;
+  }
+  function menu(open) {
+    if (open === !$("menu").hidden) return;
+    $("menu").hidden = !open;
+    $("open").setAttribute("aria-expanded", open);
+    if (open) { $("which").value = onScreen(); fill(); } else term.focus();
   }
   async function copy(text, button) {
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {   // plain http pages don't have the clipboard API
       const t = document.createElement("textarea");
       t.value = text; t.style.position = "fixed"; t.style.opacity = 0;
-      $("links").append(t); t.select(); ok = document.execCommand("copy"); t.remove();   // inside the dialog: nothing outside it can be selected
+      $("menu").append(t); t.select(); ok = document.execCommand("copy"); t.remove();
     }
     button.textContent = ok ? "Copied" : "Couldn't copy";
     setTimeout(() => (button.textContent = "Copy"), 1500);
   }
-  $("open").addEventListener("click", () => $("links").showModal());
-  $("close").addEventListener("click", () => $("links").close());
-  $("links").addEventListener("close", () => term.focus());
+  $("open").addEventListener("click", () => menu($("menu").hidden));
+  $("which").addEventListener("change", fill);
+  addEventListener("pointerdown", (ev) => { if (!$("links").contains(ev.target)) menu(false); });
+  addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("menu").hidden) { ev.stopPropagation(); menu(false); } }, true);
 
   (async function tick() {
     try {
       const was = JSON.stringify(state);
       state = await (await fetch("/api/state", { cache: "no-store" })).json();
       if (JSON.stringify(state) !== was) {   // else a link that is being selected would jump
+        names();
         fill();
         $("hint").textContent = HINTS[state.mode];
-        $("image").textContent = "Docker image " + state.image;
+        $("image").textContent = state.image;
         $("live").setAttribute("aria-pressed", state.mode !== "setup");
         $("setup").setAttribute("aria-pressed", state.mode === "setup");
-        $("setup").disabled = state.mode === "initial";   // the first setup is already open
+        $("setup").disabled = $("restart").disabled = $("open").disabled = state.mode === "initial";   // the first setup is already open
+        $("restart").hidden = state.mode === "setup";
       }
     } catch (e) {}
     setTimeout(tick, 1000);

@@ -89,7 +89,7 @@ class Terminal:
 
     def switch(self, mode):
         with self.turn:
-            if mode == self.mode or (mode == "setup" and not os.path.exists(CONFIG)):
+            if mode == self.mode != "live" or (mode == "setup" and not os.path.exists(CONFIG)):
                 return
             self.next, process = mode, self.process
             self.hurry.set()
