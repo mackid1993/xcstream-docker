@@ -5,7 +5,7 @@ here over a socket file, so it can stop or restart without XCstream or anyone wa
 noticing. Every key goes to XCstream unchanged; nothing on screen is altered.
 
 From here to the page: the terminal's output, as it is. From the page: frames of one
-byte (0 = keys, 1 = window size as JSON, 2 = "live" or "setup"), a 4-byte length and
+byte (0 = keys, 1 = window size as JSON, 2 = "live", "setup" or "initial-setup"), a 4-byte length and
 the content."""
 import fcntl, json, os, queue, re, signal, socket, struct, subprocess, sys, termios, threading
 
@@ -79,7 +79,7 @@ class Terminal:
                 termios.tcflush(self.inside, termios.TCIFLUSH)   # keys meant for the screen before
                 # Without settings XCstream opens its first setup by itself.
                 self.process = subprocess.Popen(
-                    ["setsid", "--ctty", PROGRAM, *(["--setup"] if self.mode == "setup" else []), "--config", CONFIG],
+                    ["setsid", "--ctty", PROGRAM, *([f"--{self.mode}"] if self.mode != "live" else []), "--config", CONFIG],
                     stdin=self.inside, stdout=self.inside, stderr=self.inside, cwd=os.path.dirname(CONFIG))
             code = self.process.wait()
             if self.mode == self.next == "live" and not self.stopping:
@@ -89,7 +89,7 @@ class Terminal:
 
     def switch(self, mode):
         with self.turn:
-            if mode == self.mode != "live" or (mode == "setup" and not os.path.exists(CONFIG)):
+            if mode == self.mode != "live" or (mode != "live" and not os.path.exists(CONFIG)):
                 return
             self.next, process = mode, self.process
             self.hurry.set()
@@ -161,7 +161,7 @@ class Terminal:
                             self.resize(size["columns"], size["rows"])
                         except (ValueError, KeyError, TypeError):
                             pass
-                    elif kind == 2 and body in (b"live", b"setup"):
+                    elif kind == 2 and body in (b"live", b"setup", b"initial-setup"):
                         self.switch(body.decode())
         except OSError:
             pass

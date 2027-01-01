@@ -1,6 +1,6 @@
 """The web page: a Flask app, served by Gunicorn.
 
-It shows XCstream's terminal, with buttons for Live, Setup and Restart, and the links
+It shows XCstream's terminal, with buttons for Live, Setup, Initial Setup and Restart, and the links
 for players. No playlist, guide or video passes through here.
 Restarting it does not affect XCstream."""
 import json, os, re, socket, struct, threading
@@ -103,7 +103,7 @@ def state():
         mode = open(os.path.join(RUN, "mode")).read()
     except OSError:
         mode = "live"
-    if mode != "setup":
+    if mode not in ("setup", "initial-setup"):
         mode = "initial" if not os.path.exists(CONFIG) else "live" if listening(PORT) else "starting"
     return jsonify(image=IMAGE, host=os.environ.get("XC_M3U_HOST", ""), mode=mode, port=PORT, providers=providers())
 
@@ -125,7 +125,7 @@ def frame(kind, data):
 @app.post("/api/mode")
 def mode():
     d = request.get_json(silent=True)
-    if not isinstance(d, dict) or d.get("mode") not in ("live", "setup"):
+    if not isinstance(d, dict) or d.get("mode") not in ("live", "setup", "initial-setup"):
         return jsonify(error="bad request"), 400
     try:
         with terminal() as s:

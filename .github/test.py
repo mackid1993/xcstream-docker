@@ -103,6 +103,15 @@ def main(image):
         wait(f"the guide of {name}", lambda: f"Show of {name.lower()}1" in get(FIRST + 1, p["at"] + "/epg.xml" + key))
     wait("both names in the terminal", lambda: all(f" {n} " in screen().splitlines()[0] for n in ("1 First", "2 Second")))
     assert [(p["name"], p["user"]) for p in links()] == [("First", "first"), ("Second", "second")], links()
+    # Initial Setup again, and out of it: the settings are as they were.
+    saved, post = (lambda: docker("exec", "test", "sha256sum", "/data/XCstream.json", "/data/providers/second/XCstream.json")), lambda mode: urllib.request.urlopen(
+        urllib.request.Request(f"http://{HOST}:{PAGE}/api/mode", json.dumps({"mode": mode}).encode(), {"Content-Type": "application/json"}), timeout=10).read()
+    before = saved()
+    post("initial-setup")
+    wait("Initial Setup again", lambda: "XCstream Initial Setup" in screen() and "Q Quit" in screen() and json.loads(get(PAGE, "/api/state"))["mode"] == "initial-setup")
+    post("live")
+    wait("the channels after it", lambda: json.loads(get(PAGE, "/api/state"))["mode"] == "live" and " 1 First " in screen().splitlines()[0])
+    assert saved() == before, "the settings changed"
     logs = docker("logs", "test")
     assert "[main] " in logs and "[second] " in logs, "a log is missing in docker logs"
     assert "the web page stopped" not in logs

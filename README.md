@@ -16,7 +16,7 @@ Xtream login.
 ## What the container does
 
 - **One XCstream for up to 20 providers.** Each has its own login or playlist, guide, tuners and log. All are at the same two ports, each with its own login, and Coaxial can be the source.
-- **Its terminal in your browser.** One page shows XCstream's own terminal and has buttons for Live, Setup and Restart. If the page stops, your channels keep playing.
+- **Its terminal in your browser.** One page shows XCstream's own terminal and has buttons for Live, Setup, Initial Setup and Restart. Initial Setup changes nothing until you save at its end, and you can exit it at any time. If the page stops, your channels keep playing.
 - **Nothing in between.** Your players connect to XCstream directly.
 - **Always the newest release.** XCstream is not in the image. At every start the container looks for a newer release, downloads it, checks it against the release's `SHA256SUMS`, and tries it once before it is put in place. If GitHub can't be reached, the installed copy starts.
 - **For Intel, AMD and ARM.** The container picks the package for the machine it runs on.

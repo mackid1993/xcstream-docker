@@ -52,7 +52,7 @@
 <body>
 <header>
   <img src="/logo-dark.svg" alt="XCstream" width="168" height="30">
-  <div id="screens" role="group" aria-label="Screen"><button id="live" type="button">Live</button><button id="setup" type="button">Setup</button><button id="restart" type="button">Restart</button></div>
+  <div id="screens" role="group" aria-label="Screen"><button id="live" type="button">Live</button><button id="setup" type="button">Setup</button><button id="again" type="button">Initial Setup</button><button id="restart" type="button">Restart</button></div>
   <span id="hint" role="status"></span>
   <div id="links">
     <button id="open" type="button" aria-expanded="false" aria-controls="menu">Links &#9662;</button>
@@ -70,6 +70,7 @@
   const HINTS = {
     live: "",
     setup: "All channels are off while Setup is open. Press S and Enter to save; it then closes by itself. Press Q to leave without saving.",
+    "initial-setup": "Your settings are safe: nothing changes until you save at the end.",
     initial: "Use your keyboard to answer XCstream's questions.",
     starting: "Starting\u2026 If XCstream asks for something below, answer it with your keyboard.",
   };
@@ -104,6 +105,7 @@
   new ResizeObserver(() => fit.fit()).observe($("term"));
 
   // ---- Live and Setup ----
+  const inSetup = () => state.mode === "setup" || state.mode === "initial-setup";
   async function show(mode, question) {
     if (confirm(question)) {
       await fetch("/api/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) }).catch(() => {});
@@ -111,7 +113,11 @@
     term.focus();
   }
   $("setup").addEventListener("click", () => state.mode === "setup" ? term.focus() : show("setup", "Open Setup? The channels of all providers stop until you leave it."));
-  $("live").addEventListener("click", () => state.mode !== "setup" ? term.focus() : show("live", "Leave Setup? Changes you have not saved are lost."));
+  // XCstream writes nothing until Initial Setup is saved, so the settings are there again after leaving it.
+  const EXIT = "Exit Initial Setup? Your settings stay as they were.";
+  $("live").addEventListener("click", () => inSetup() ? show("live", state.mode === "setup" ? "Leave Setup? Changes you have not saved are lost." : EXIT) : term.focus());
+  $("again").addEventListener("click", () => state.mode === "initial-setup" ? show("live", EXIT) : show("initial-setup",
+    "Go through Initial Setup again?\n\nYour settings stay as they are until you save at its end, and you can exit before that at any time. The channels of all providers stop until then."));
   $("restart").addEventListener("click", () => show("live", "Restart XCstream? All channels stop for a moment."));
 
   // ---- links ----
@@ -171,10 +177,14 @@
         fill();
         $("hint").textContent = HINTS[state.mode];
         $("image").textContent = state.image;
-        $("live").setAttribute("aria-pressed", state.mode !== "setup");
+        $("live").setAttribute("aria-pressed", !inSetup());
         $("setup").setAttribute("aria-pressed", state.mode === "setup");
-        $("setup").disabled = $("restart").disabled = $("open").disabled = state.mode === "initial";   // the first setup is already open
-        $("restart").hidden = state.mode === "setup";
+        $("setup").disabled = $("again").disabled = $("restart").disabled = $("open").disabled = state.mode === "initial";   // the first setup is already open
+        $("restart").hidden = inSetup();
+        const again = state.mode === "initial-setup";
+        $("again").textContent = again ? "Exit Initial Setup" : "Initial Setup";
+        $("again").setAttribute("aria-pressed", again);
+        $("live").hidden = $("setup").hidden = again;   // one way out, and it is clear
       }
     } catch (e) {}
     setTimeout(tick, 1000);
