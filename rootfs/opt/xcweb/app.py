@@ -84,7 +84,7 @@ def providers():
     while any(isinstance(p, dict) and p.get("folder") == first for p in main.get("providers") or []):
         first += "-1"
     first = main.get("player_user") or first   # one that was chosen in Setup
-    found = [{"name": main.get("provider_name") or "Provider 1", "user": first, "password": word(main), "at": "", "guide": guide(main)}]
+    found = [{"name": main.get("provider_name") or "Provider 1", "user": first, "password": os.environ.get("XC_PLAYER_PASSWORD") or word(main), "at": "", "guide": guide(main)}]
     for p in main.get("providers") or []:
         try:
             user = p["folder"] + ("-tv" if p["folder"] == "xcstream" else "")   # as in xcstream/frontdoor.py
