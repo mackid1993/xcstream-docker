@@ -102,7 +102,7 @@ def main(image):
         wait(f"the playlist of {name}", lambda: f"http://{HOST}:{FIRST}/" in (m3u := get(FIRST + 1, p["at"] + "/playlist.m3u" + key)) and f",{name} " in m3u)
         wait(f"the guide of {name}", lambda: f"Show of {name.lower()}1" in get(FIRST + 1, p["at"] + "/epg.xml" + key))
     wait("both names in the terminal", lambda: all(f" {n} " in screen().splitlines()[0] for n in ("1 First", "2 Second")))
-    assert [(p["name"], p["user"]) for p in links()] == [("First", "xcstream"), ("Second", "second")], links()
+    assert [(p["name"], p["user"]) for p in links()] == [("First", "first"), ("Second", "second")], links()
     logs = docker("logs", "test")
     assert "[main] " in logs and "[second] " in logs, "a log is missing in docker logs"
     assert "the web page stopped" not in logs

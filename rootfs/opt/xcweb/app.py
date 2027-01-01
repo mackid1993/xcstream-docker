@@ -3,7 +3,7 @@
 It shows XCstream's terminal, with buttons for Live, Setup and Restart, and the links
 for players. No playlist, guide or video passes through here.
 Restarting it does not affect XCstream."""
-import json, os, socket, struct, threading
+import json, os, re, socket, struct, threading
 from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, request, send_from_directory
@@ -72,7 +72,10 @@ def word(d):
 def providers():
     """Name and login of each. All are at one port, and the user name says which one a player gets."""
     main = settings(CONFIG)
-    found = [{"name": main.get("provider_name") or "Provider 1", "user": "xcstream", "password": word(main), "at": ""}]
+    first = re.sub(r"[^a-z0-9]+", "-", str(main.get("provider_name") or "").lower()).strip("-")[:30] or "xcstream"   # as in xcstream/frontdoor.py
+    while any(isinstance(p, dict) and p.get("folder") == first for p in main.get("providers") or []):
+        first += "-1"
+    found = [{"name": main.get("provider_name") or "Provider 1", "user": first, "password": word(main), "at": ""}]
     for p in main.get("providers") or []:
         try:
             user = p["folder"] + ("-tv" if p["folder"] == "xcstream" else "")   # as in xcstream/frontdoor.py
