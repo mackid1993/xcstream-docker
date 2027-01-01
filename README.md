@@ -1,32 +1,24 @@
-# XCstream for Docker, test version
+# XCstream for Docker
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="rootfs/opt/xcweb/static/logo-dark.svg">
   <img src="rootfs/opt/xcweb/static/logo.svg" alt="XCstream" width="420">
 </picture>
 
-**This is an unofficial Docker package of an unofficial version of XCstream.
-XCstream's author is not affiliated with either and does not support them.** See
-[CONTRIBUTING](CONTRIBUTING.md).
+**This is an unofficial Docker package. XCstream's author is not affiliated
+with it and does not support it.** See [CONTRIBUTING](CONTRIBUTING.md).
 
 [XCstream](https://github.com/Xboxilla/XCstream) by **Eyal Benedek** sits
-between your IPTV source and your players and rides out drops of the source. This
-branch makes the image tag `mackid1993`. It runs a
-[fork of XCstream](https://github.com/mackid1993/XCstream) that has several
-providers in one program, movies, series, catch-up and an Xtream login for
-players ([what is different](https://github.com/mackid1993/XCstream/blob/main/FORK.md)).
-
-It is for testing. It was tested with made-up providers only. Try it with one
-channel first, and watch how many connections your provider shows. For the
-official XCstream, use the tag `latest` and the
-[README of that image](https://github.com/mackid1993/xcstream-docker#readme).
+between your IPTV source and your players and rides out drops of the source. It
+plays live TV, movies, series and catch-up, and gives players a playlist or an
+Xtream login.
 
 ## What the container does
 
 - **One XCstream for up to 20 providers.** Each has its own login or playlist, guide, tuners and log. All are at the same two ports, and Coaxial can be the source.
 - **Its terminal in your browser.** One page shows XCstream's own terminal and switches it between Live and Setup. If the page stops, your channels keep playing.
 - **Nothing in between.** Your players connect to XCstream directly.
-- **Always the newest release of the fork.** XCstream is not in the image. At every start the container looks for a newer release, downloads it, checks it against the release's `SHA256SUMS`, and tries it once before it is put in place. If GitHub can't be reached, the installed copy starts.
+- **Always the newest release.** XCstream is not in the image. At every start the container looks for a newer release, downloads it, checks it against the release's `SHA256SUMS`, and tries it once before it is put in place. If GitHub can't be reached, the installed copy starts.
 - **For Intel, AMD and ARM.** The container picks the package for the machine it runs on.
 
 ## Read this first: there is no login
@@ -40,10 +32,9 @@ its Xtream login, so anyone who can reach them can play your channels.
 
 ## Install
 
-You need Docker with Docker Compose. If you already run the normal image, read
-[Coming from the normal image](#coming-from-the-normal-image) first.
+You need Docker with Docker Compose.
 
-**1. Make a new folder** on the machine that runs Docker, for example `xcstream-test`.
+**1. Make a new folder** on the machine that runs Docker, for example `xcstream`.
 
 **2. Create two files in it.** Open each one below, copy it, and paste it into
 a new file with that exact name:
@@ -57,7 +48,7 @@ a new file with that exact name:
 <summary><code>docker-compose.yml</code></summary>
 
 ```yaml
-# XCstream in Docker: the test version with several providers in one XCstream.
+# XCstream in Docker.
 #
 # You do not need to edit this file. Every setting lives in .env next to it:
 #   1. Save this file and example.env in one folder, and rename example.env to .env (with the dot).
@@ -67,8 +58,8 @@ a new file with that exact name:
 
 services:
   xcstream: # The compose file stays as is; your values go in .env
-    image: ghcr.io/mackid1993/xcstream-docker:${IMAGE_TAG:-mackid1993} # mackid1993 follows every new build of the test version. Set IMAGE_TAG to a dated tag (mackid1993-YYYY.MM.DD-N) to stay on one build
-    container_name: xcstream-mackid1993 # Not the name the normal image uses, so both can exist on one machine
+    image: ghcr.io/mackid1993/xcstream-docker:${IMAGE_TAG:-mackid1993} # Follows every new build. Set IMAGE_TAG to a dated tag to stay on one build
+    container_name: xcstream-mackid1993
     restart: unless-stopped # Comes back by itself after a crash or a reboot, unless you stopped it on purpose
     init: true # A small first process that clears up after programs that ended. XCstream needs one when it runs several providers
     stop_grace_period: 30s # Time for XCstream to shut down cleanly
@@ -105,7 +96,7 @@ services:
 
 ```bash
 # =====================================================================================================
-# XCstream settings for docker-compose.yml, test version with several providers in one XCstream
+# XCstream settings for docker-compose.yml
 # =====================================================================================================
 # How to use this file:
 #   1. Save it in the same folder as docker-compose.yml and name it exactly .env (with the dot).
@@ -217,9 +208,8 @@ PLAYLIST_PORT=5005
 # ----- IMAGE_TAG -------------------------------------------------------------------------------------
 # Which build of this Docker image to pull. This is not XCstream's version: the newest XCstream is
 # installed every time the container starts.
-#   mackid1993               the newest build of this test version; docker compose pull fetches new ones.
+#   mackid1993               the newest build; docker compose pull fetches new ones.
 #   mackid1993-YYYY.MM.DD-N  one dated build, kept until you change this line.
-# Not latest: that is the normal image, and needs its own docker-compose.yml, .env and data folder.
 # The one you are running is shown in the corner of the page.
 # Default: mackid1993
 IMAGE_TAG=mackid1993
@@ -248,6 +238,14 @@ about your first provider. When it has saved your answers, it starts by itself.
 
 **6. Add it to your player.** Press **Links for players** and copy the playlist
 link, or use the Xtream server address with any user name and password.
+
+## Use Coaxial
+
+With [Coaxial](https://github.com/mackid1993/coaxial) as the source, XCstream takes
+your providers and the number of lines from there. In Setup, choose
+**Integration**, **Source**, **Coaxial**, then type its address, for example
+`192.168.1.10:8195`, and the password it has for players. Use the address of the
+machine, because `127.0.0.1` is the container itself.
 
 ## Add a provider
 
@@ -290,8 +288,8 @@ and user name. Any password works.
 
 The numbers are the same inside and outside the container, because XCstream writes them into its playlists.
 
-The ports of provider 1 always come from `.env`. Its Setup may show other numbers
-under Network, and they have no effect.
+Both ports always come from `.env`. Setup may show other numbers under Network, and
+they have no effect.
 
 ## Your files
 
@@ -318,42 +316,19 @@ If you give XCstream files instead of links, put them in `./data`, for example
 
 ## Settings
 
-Every setting of the container and those of XCstream that can be in `.env` are
-explained there, each with its default. Some of XCstream's are for provider 1
-only and are marked so. All others are for every provider. Everything else is in
-Setup.
+`.env` has what the container needs, and each line is explained there. Everything
+about XCstream is set on the page, in Setup, and kept in `XCstream.json`.
 
 ## Updating
 
 | What | How |
 |---|---|
-| **XCstream** | `docker compose restart` installs the newest release of the fork. |
-| **The image** (Ubuntu and the page) | `docker compose pull && docker compose up -d`. This test image is not rebuilt every month as `latest` is. |
-
-## Coming from the normal image
-
-The normal image runs one XCstream for each provider, set up with `PROVIDER_1`,
-`STREAM_PORT_1` and `PLAYLIST_PORT_1` in `.env`. This one has its own setup and
-takes none of that over.
-
-- **Use a new folder** with the two files above, so that it has its own data folder. If you point it at the old one, your old settings are not used or changed, but the program in it is replaced.
-- **Use other ports** if the normal one keeps running. They must differ from every port in its `.env`. For example `UI_PORT=7682`, `STREAM_PORT=6004` and `PLAYLIST_PORT=6005`, and read [Ports](#ports) about the providers you add.
-- **Do not run both on one login at the same time.** Each of them would use connections of that login, and together they can go over what your provider allows. Stop the normal one first with `docker compose stop` in its folder.
-- **An old `docker-compose.yml` does not work with this image**, not even one that already has the tag `mackid1993`. It opens other ports.
-
-## Going back to `latest`
-
-In the folder of the test version, run `docker compose down`. In the folder of
-the normal one, run `docker compose up -d`. Its settings are as you left them. If
-it has `IMAGE_TAG=mackid1993` in its `.env`, change that to `latest` first and
-run `docker compose pull`.
-
-Do not just change the tag in the folder of the test version. The normal image
-needs its own `docker-compose.yml` and `.env`.
+| **XCstream** | `docker compose restart` installs the newest release. |
+| **The image** (Ubuntu and the page) | `docker compose pull && docker compose up -d`. |
 
 ## Build the image yourself
 
-In a copy of this branch, with your `.env` in it:
+In a copy of this repository, with your `.env` in it:
 
 ```bash
 docker build -t ghcr.io/mackid1993/xcstream-docker:mackid1993 .
@@ -370,9 +345,8 @@ The repository that XCstream comes from is one line, `REPO`, in
 <https://github.com/Xboxilla/XCstream>. Copyright © 2026 Eyal Benedek. It is free
 software under the
 [GPL, version 3](https://github.com/Xboxilla/XCstream/blob/main/LICENSE-XCSTREAM.md),
-and so is the [fork](https://github.com/mackid1993/XCstream). This repository does
-not contain XCstream; every copy is downloaded from the fork's releases, where its
-source is as well. It comes with FFmpeg and other third-party components under
+and its source is with its releases. This repository does not contain XCstream; every
+copy is downloaded from the [releases](https://github.com/mackid1993/XCstream/releases). It comes with FFmpeg and other third-party components under
 their own licenses (see `notices/` in the program folder).
 
 This container was made with the author's permission. Thank you to Eyal for

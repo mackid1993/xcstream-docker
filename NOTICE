@@ -7,9 +7,8 @@ Not included in this repository or in the image:
 
 - XCstream, Copyright (c) 2026 Eyal Benedek. GPL-3.0-only since
   v0.10.0-beta (LICENSE-XCSTREAM.md in each release). Downloaded at container
-  start from the releases of the fork https://github.com/mackid1993/XCstream,
-  which is not an official version. Its source is there too. The original is at
-  https://github.com/Xboxilla/XCstream.
+  start from the releases at https://github.com/mackid1993/XCstream, where its
+  source is too.
 
 In this repository:
 

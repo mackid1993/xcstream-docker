@@ -1,7 +1,6 @@
 name: Build and Push Docker Image
 
-# This branch makes the test version, and only its tags: mackid1993 and
-# mackid1993-YYYY.MM.DD-N. latest and the dated tags of the normal image come from main.
+# Tags: TAG below, and TAG-YYYY.MM.DD-N.
 # Started by hand: gh workflow run docker-build.yml --ref <this branch>
 on:
   workflow_dispatch:

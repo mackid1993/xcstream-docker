@@ -11,7 +11,7 @@ Prints the path of the program to run on the last line."""
 import hashlib, json, os, platform, shutil, subprocess, sys, tempfile, urllib.request, zipfile
 
 # The repository whose releases are installed. This line is all there is to change for another one.
-REPO = os.environ.get("XCSTREAM_REPO") or "mackid1993/XCstream"
+REPO = "mackid1993/XCstream"
 DEST = os.environ.get("XC_INSTALL", "/data/program")
 MARK = os.path.join(DEST, ".xcstream-install.json")
 ARCH = {"x86_64": "linux-amd64", "amd64": "linux-amd64", "aarch64": "linux-arm64", "arm64": "linux-arm64"}.get(platform.machine())
