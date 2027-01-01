@@ -76,7 +76,7 @@ services:
 
     # ── Settings ────────────────────────────────────────────────────────────
     env_file:
-      - .env # Every line of .env reaches the container
+      - .env # Every line of .env reaches the container, also an XC_ setting you add there
     environment:
       XC_M3U_HOST: "${HOST_IP:?Set HOST_IP in .env to this machine's address}" # XCstream puts this address in its playlists, so your players can find it
       FIRST_PORT: "${FIRST_PORT:-5004}" # The first of XCstream's ports. The first provider has this one and the next
@@ -85,30 +85,6 @@ services:
       PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
 
-      # XCstream's own settings, all optional. Each one is explained in .env; left out, XCstream
-      # uses what you saved in its Setup.
-      # For the first provider only:
-      XC_LIVE_SOURCE: "${XC_LIVE_SOURCE:-}" # Where channels come from
-      XC_M3U_PATH: "${XC_M3U_PATH:-}" # Playlist link or file
-      XC_XTREAM_SERVER: "${XC_XTREAM_SERVER:-}" # Xtream Codes server
-      XC_XTREAM_USERNAME: "${XC_XTREAM_USERNAME:-}" # Xtream Codes user name
-      XC_XTREAM_PASSWORD: "${XC_XTREAM_PASSWORD:-}" # Xtream Codes password
-      XC_EPG_SOURCE: "${XC_EPG_SOURCE:-}" # Where the guide comes from
-      XC_XML_PATH: "${XC_XML_PATH:-}" # Guide link or file
-      XC_XTREAM_EPG_ENABLED: "${XC_XTREAM_EPG_ENABLED:-}" # Use the login's own guide
-      XC_AVAILABLE_TUNERS: "${XC_AVAILABLE_TUNERS:-}" # Channels at the same time
-      XC_STANDARD_M3U_ENABLED: "${XC_STANDARD_M3U_ENABLED:-}" # Offer the playlist to players
-      XC_DIRECT_ENABLED: "${XC_DIRECT_ENABLED:-}" # Offer Direct to media servers
-      XC_BUFFER_DIR: "${XC_BUFFER_DIR:-}" # Buffer folder
-      XC_LOG_FILE: "${XC_LOG_FILE:-}" # Log file
-      # For every provider:
-      XC_EPG_PARSE_DEADLINE: "${XC_EPG_PARSE_DEADLINE:-}" # Seconds allowed for reading a guide
-      XC_USE_RAMDISK: "${XC_USE_RAMDISK:-}" # Buffer in memory
-      XC_FFMPEG_PATH: "${XC_FFMPEG_PATH:-}" # Your own FFmpeg
-      XC_FFPROBE_PATH: "${XC_FFPROBE_PATH:-}" # Your own ffprobe
-      XC_LOG_MAX_BYTES: "${XC_LOG_MAX_BYTES:-}" # Largest log size
-      XC_VERBOSE_DIAGNOSTICS: "${XC_VERBOSE_DIAGNOSTICS:-}" # Detailed log
-
     # ── Storage ─────────────────────────────────────────────────────────────
     volumes:
       - ${DATA_DIR:-./data}:/data # Everything XCstream keeps: the program, the settings and logs of all providers, and its data. Left alone it is a data folder next to this file. Created on first start
@@ -116,8 +92,8 @@ services:
     # ── Network ─────────────────────────────────────────────────────────────
     ports:
       - "${UI_PORT:-7681}:7681" # The web page
-      # XCstream's ports, two for each provider. Players connect to them directly. The numbers are the
-      # same outside and inside the container, because XCstream writes its own into the playlists.
+      # Room for nine providers. Which port each one has is chosen in XCstream's Setup and kept in its settings,
+      # so there is nothing to add here for another provider.
       - "${FIRST_PORT:-5004}-${LAST_PORT:-5021}:${FIRST_PORT:-5004}-${LAST_PORT:-5021}"
 ```
 
@@ -231,138 +207,14 @@ LAST_PORT=5021
 
 
 # #####################################################################################################
-# PART 4: XCstream's own settings (optional)
+# PART 4: XCstream's own settings
 # #####################################################################################################
-# You don't need any of these. Setup on the page asks for what XCstream needs and saves it. They are
-# here for when you would rather keep a setting in this file.
+# They are not in this file. Providers, ports, tuners, guide, buffer and the rest are set on the page, in
+# Setup, and kept in XCstream.json in your data folder.
 #
-# To use one, remove the # in front of it and set your value.
-#   - Those marked "Provider 1 only" are for your first provider. All others are for every provider.
-#   - A setting here wins over what you save in Setup, for as long as it is here.
-#   - The address and ports are set above. Settings not listed here are in Setup.
-
-
-# ===== Channels ======================================================================================
-
-# ----- XC_LIVE_SOURCE  [Provider 1 only] -------------------------------------------------------------
-# Where the channels come from: m3u for a playlist, xtream for an Xtream Codes login.
-# Default: auto (XCstream decides from what you filled in)
-#XC_LIVE_SOURCE=xtream
-
-# ----- XC_M3U_PATH  [Provider 1 only] ----------------------------------------------------------------
-# Your provider's playlist: a link, or a file inside the container such as /data/lineup.m3u.
-# Default: none
-#XC_M3U_PATH=http://192.168.1.60/playlist.m3u
-
-# ----- XC_XTREAM_SERVER  [Provider 1 only] -----------------------------------------------------------
-# The server address of an Xtream Codes login. It goes with the next two.
-# Default: none
-#XC_XTREAM_SERVER=http://provider.example:8080
-
-# ----- XC_XTREAM_USERNAME  [Provider 1 only] ---------------------------------------------------------
-# The user name of that login.
-# Default: none
-#XC_XTREAM_USERNAME=myname
-
-# ----- XC_XTREAM_PASSWORD  [Provider 1 only] ---------------------------------------------------------
-# Its password. If it has a # or $ in it, enter it on the page under Setup instead.
-# Default: none
-#XC_XTREAM_PASSWORD=mypassword
-
-
-# ===== Guide =========================================================================================
-
-# ----- XC_EPG_SOURCE  [Provider 1 only] --------------------------------------------------------------
-# Where the guide comes from: xmltv for a guide link or file, xtream for the one your login has.
-# Default: auto
-#XC_EPG_SOURCE=xtream
-
-# ----- XC_XML_PATH  [Provider 1 only] ----------------------------------------------------------------
-# The guide (XMLTV): a link, or a file inside the container such as /data/guide.xml.
-# Default: none
-#XC_XML_PATH=http://192.168.1.60/guide.xml
-
-# ----- XC_XTREAM_EPG_ENABLED  [Provider 1 only] ------------------------------------------------------
-# true uses the guide that comes with your Xtream Codes login.
-# Default: false
-#XC_XTREAM_EPG_ENABLED=true
-
-# ----- XC_EPG_PARSE_DEADLINE -------------------------------------------------------------------------
-# How many seconds XCstream may take to read a guide. If it says "Request timed out" or
-# "validation-timeout" for yours, the guide is too large for the default.
-# Default: 300
-#XC_EPG_PARSE_DEADLINE=600
-
-
-# ===== Playing =======================================================================================
-
-# ----- XC_AVAILABLE_TUNERS  [Provider 1 only] --------------------------------------------------------
-# How many channels can play at the same time, from 1 to 64. Set it to the number of connections
-# your provider allows.
-# Default: 5
-#XC_AVAILABLE_TUNERS=3
-
-# ----- XC_STANDARD_M3U_ENABLED  [Provider 1 only] ----------------------------------------------------
-# true gives players the playlist and guide links. Turn it off only if you use Direct alone.
-# Default: true
-#XC_STANDARD_M3U_ENABLED=false
-
-# ----- XC_DIRECT_ENABLED  [Provider 1 only] ----------------------------------------------------------
-# true turns on Direct, for media servers that hand XCstream a channel's address themselves.
-# XCstream's KERNEL-MEDIA-SERVER.md, in the program folder, describes it.
-# Default: false
-#XC_DIRECT_ENABLED=true
-
-
-# ===== Buffer ========================================================================================
-
-# ----- XC_USE_RAMDISK --------------------------------------------------------------------------------
-# true keeps the buffer in memory instead of on disk. It saves wear on a drive and uses more RAM.
-# Each channel that plays uses up to the Buffer Size in Setup, 512 MB unless you change it, and gives
-# it back when it stops. The most for all of them together is shm_size in docker-compose.yml, 6 GB.
-# Nothing is set aside for it. With little memory, leave this off or choose a smaller Buffer Size.
-# In a compose file without shm_size, XCstream says RAM but keeps the buffer on disk.
-# Default: false
-#XC_USE_RAMDISK=true
-
-# ----- XC_BUFFER_DIR  [Provider 1 only] --------------------------------------------------------------
-# The folder inside the container for the buffer when it is on disk. Two providers must never share
-# one, so each of the others has its own, in its folder in DATA_DIR. Change that one in its Settings.
-# Default: a folder inside the container
-#XC_BUFFER_DIR=/data/buffer
-
-
-# ===== Media tools ===================================================================================
-
-# ----- XC_FFMPEG_PATH --------------------------------------------------------------------------------
-# Your own copy of FFmpeg, inside the container. XCstream comes with one, so you rarely need this.
-# Set it together with the next one.
-# Default: the one that comes with XCstream
-#XC_FFMPEG_PATH=/data/tools/ffmpeg
-
-# ----- XC_FFPROBE_PATH -------------------------------------------------------------------------------
-# Your own copy of ffprobe, from the same FFmpeg.
-# Default: the one that comes with XCstream
-#XC_FFPROBE_PATH=/data/tools/ffprobe
-
-
-# ===== Log ===========================================================================================
-
-# ----- XC_LOG_MAX_BYTES ------------------------------------------------------------------------------
-# How large the log may get, in bytes. 20971520 is 20 MB.
-# Default: 10485760 (10 MB)
-#XC_LOG_MAX_BYTES=20971520
-
-# ----- XC_VERBOSE_DIAGNOSTICS ------------------------------------------------------------------------
-# true writes much more detail to the log, for tracking down a problem.
-# Default: false
-#XC_VERBOSE_DIAGNOSTICS=true
-
-# ----- XC_LOG_FILE  [Provider 1 only] ----------------------------------------------------------------
-# Where the log is written, inside the container. Set it here and not in Setup, which has no effect on
-# it. The other providers have an XCstream.log in their own folder.
-# Default: /data/XCstream.log
-#XC_LOG_FILE=/data/logs/provider1.log
+# A setting can still be fixed here if you want that. Add a line with its variable from
+# https://github.com/mackid1993/XCstream/blob/main/docs/CONFIGURATION.md, for example XC_USE_RAMDISK=true.
+# It then wins over what you save in Setup.
 
 
 # #####################################################################################################
