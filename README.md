@@ -15,7 +15,7 @@ Xtream login.
 
 ## What the container does
 
-- **One XCstream for up to 20 providers.** Each has its own login or playlist, guide, tuners and log. All are at the same two ports, and Coaxial can be the source.
+- **One XCstream for up to 20 providers.** Each has its own login or playlist, guide, tuners and log. All are at the same two ports, each with its own login, and Coaxial can be the source.
 - **Its terminal in your browser.** One page shows XCstream's own terminal and switches it between Live and Setup. If the page stops, your channels keep playing.
 - **Nothing in between.** Your players connect to XCstream directly.
 - **Always the newest release.** XCstream is not in the image. At every start the container looks for a newer release, downloads it, checks it against the release's `SHA256SUMS`, and tries it once before it is put in place. If GitHub can't be reached, the installed copy starts.
@@ -24,8 +24,8 @@ Xtream login.
 ## Read this first: there is no login
 
 The page has no login. Anyone who can reach it can change every setting.
-XCstream's ports have none either: **any user name and password are accepted** by
-its Xtream login, so anyone who can reach them can play your channels.
+The playlist of the first provider has none either, so anyone who can reach
+XCstream's ports can play its channels.
 
 - Keep all of these ports on your home network. Never forward them from the internet.
 - Your provider logins are in the data folder as plain text, because XCstream has to send them on. Only the account that runs the container should be able to read it.
@@ -237,7 +237,7 @@ If it says `port is already allocated`, see [Ports](#ports).
 about your first provider. When it has saved your answers, it starts by itself.
 
 **6. Add it to your player.** Press **Links for players** and copy the playlist
-link, or use the Xtream server address with any user name and password.
+link, or use the Xtream server address with the user name and password shown there.
 
 ## Use Coaxial
 
@@ -283,8 +283,8 @@ and then **Enter** saves, and **Q** leaves without saving.
 | `5004` | Channels of all providers. `STREAM_PORT` in `.env` changes it. |
 | `5005` | Playlist, guide and Xtream login of all providers. `PLAYLIST_PORT` in `.env` changes it. |
 
-The user name says which provider a player gets. **Links for players** on the page shows each one's address
-and user name. Any password works.
+Each provider has its own user name and password, and these say which one a player gets. **Links for players**
+on the page shows them. The passwords are made at random.
 
 The numbers are the same inside and outside the container, because XCstream writes them into its playlists.
 

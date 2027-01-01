@@ -64,13 +64,20 @@ def settings(path):
         return {}
 
 
+def word(d):
+    """What players sign in with. XCstream makes it at its first start."""
+    return str(d.get("player_password") or "")
+
+
 def providers():
-    """Name of each, and the user name that stands for it. All are at one port; the first has every other user name."""
+    """Name and login of each. All are at one port, and the user name says which one a player gets."""
     main = settings(CONFIG)
-    found = [{"name": main.get("provider_name") or "Provider 1", "user": ""}]
+    found = [{"name": main.get("provider_name") or "Provider 1", "user": "xcstream", "password": word(main), "at": ""}]
     for p in main.get("providers") or []:
         try:
-            found.append({"name": p["name"], "user": p["folder"] + ("-tv" if p["folder"] == "xcstream" else "")})   # as in xcstream/frontdoor.py
+            user = p["folder"] + ("-tv" if p["folder"] == "xcstream" else "")   # as in xcstream/frontdoor.py
+            theirs = settings(os.path.join(os.path.dirname(CONFIG), "providers", p["folder"], "XCstream.json"))
+            found.append({"name": p["name"], "user": user, "password": word(theirs), "at": "/p/" + user})
         except (TypeError, KeyError):   # edited by hand; XCstream says what is wrong with it
             pass
     return found

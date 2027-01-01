@@ -130,8 +130,8 @@
       el.children[1].textContent = note;
       el.children[1].hidden = !note;
       if (note) return el;
-      const at = `http://${state.host || location.hostname}:${state.port}`, own = p.user ? `${at}/p/${p.user}` : at;
-      for (const [what, url] of [["Playlist", own + "/playlist.m3u"], ["Guide", own + "/epg.xml"], ["Xtream server", at], ["User name", p.user || "tv"], ["Password", "any"]]) {
+      const at = `http://${state.host || location.hostname}:${state.port}`, own = at + p.at, key = p.at && p.password ? `?password=${encodeURIComponent(p.password)}` : "";
+      for (const [what, url] of [["Playlist", own + "/playlist.m3u" + key], ["Guide", own + "/epg.xml" + key], ["Xtream server", at], ["User name", p.user], ["Password", p.password || "Start XCstream once, then open this again"]]) {
         const dt = document.createElement("dt"), dd = document.createElement("dd"), code = document.createElement("code"), b = document.createElement("button");
         dt.textContent = what; code.textContent = url; dd.append(code);
         b.type = "button"; b.textContent = "Copy"; b.setAttribute("aria-label", `Copy: ${what}, ${p.name}`);

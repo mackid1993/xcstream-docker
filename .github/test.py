@@ -95,12 +95,14 @@ def main(image):
     stop()
 
     docker("start", "test")
-    for name, own in (("First", ""), ("Second", "/p/second")):
-        wait(f"the playlist of {name}", lambda: f"http://{HOST}:{FIRST}/" in (m3u := get(FIRST + 1, own + "/playlist.m3u")) and f",{name} " in m3u)
-        wait(f"the guide of {name}", lambda: f"Show of {name.lower()}1" in get(FIRST + 1, own + "/epg.xml"))
+    links = lambda: json.loads(get(PAGE, "/api/state"))["providers"]
+    wait("the passwords", lambda: len({p["password"] for p in links()} - {""}) == 2)
+    for p in links():
+        name, key = p["name"], "?password=" + p["password"]
+        wait(f"the playlist of {name}", lambda: f"http://{HOST}:{FIRST}/" in (m3u := get(FIRST + 1, p["at"] + "/playlist.m3u" + key)) and f",{name} " in m3u)
+        wait(f"the guide of {name}", lambda: f"Show of {name.lower()}1" in get(FIRST + 1, p["at"] + "/epg.xml" + key))
     wait("both names in the terminal", lambda: all(f" {n} " in screen().splitlines()[0] for n in ("1 First", "2 Second")))
-    links = json.loads(get(PAGE, "/api/state"))["providers"]
-    assert [(p["name"], p["user"]) for p in links] == [("First", ""), ("Second", "second")], links
+    assert [(p["name"], p["user"]) for p in links()] == [("First", "xcstream"), ("Second", "second")], links()
     logs = docker("logs", "test")
     assert "[main] " in logs and "[second] " in logs, "a log is missing in docker logs"
     assert "the web page stopped" not in logs
