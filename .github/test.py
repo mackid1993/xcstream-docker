@@ -88,7 +88,7 @@ def stop():
 
 def main(image):
     docker("run", "-d", "--init", "--name", "test", "-p", f"{PAGE}:7681", "-p", f"{FIRST}:{FIRST}", "-p", f"{FIRST + 1}:{FIRST + 1}",
-           "-e", "PUID=1000", "-e", "PGID=1000", "-e", f"XC_M3U_HOST={HOST}", "-e", "GITHUB_TOKEN", "-v", "test-data:/data", image)
+           "-e", "PUID=1000", "-e", "PGID=1000", "-e", f"XC_M3U_HOST={HOST}", "-e", "XC_COAXIAL=", "-e", "XC_M3U_PATH=", "-e", "XC_FFMPEG_PATH=", "-e", "GITHUB_TOKEN", "-v", "test-data:/data", image)
     wait("the page", lambda: 'id="term"' in get(PAGE, "/") and get(PAGE, "/xterm.js"))
     wait("the first setup", lambda: "XCstream Initial Setup" in screen() and json.loads(get(PAGE, "/api/state"))["mode"] == "initial")
     docker("exec", "-i", "-u", "1000:1000", "test", "python3", "-", text=PREPARE)

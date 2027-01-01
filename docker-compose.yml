@@ -17,7 +17,7 @@ services:
 
     # ── Settings ────────────────────────────────────────────────────────────
     env_file:
-      - .env # Every line of .env reaches the container, also an XC_ setting you add there
+      - .env # Every line of .env reaches the container
     environment:
       XC_M3U_HOST: "${HOST_IP:?Set HOST_IP in .env to this machine's address}" # XCstream puts this address in its playlists, so your players can find it
       STREAM_PORT: "${STREAM_PORT:-5004}" # XCstream's port for channels
@@ -25,6 +25,33 @@ services:
       PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
       PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
+
+      # XCstream's own settings, all optional. Each one is explained in .env; left out, XCstream
+      # uses what you saved in its Setup.
+      # For the first provider only:
+      XC_COAXIAL: "${XC_COAXIAL:-}" # Address of Coaxial, as the source of all providers
+      XC_COAXIAL_PASSWORD: "${XC_COAXIAL_PASSWORD:-}" # The password Coaxial has for players
+      XC_LIVE_SOURCE: "${XC_LIVE_SOURCE:-}" # Where channels come from
+      XC_M3U_PATH: "${XC_M3U_PATH:-}" # Playlist link or file
+      XC_XTREAM_SERVER: "${XC_XTREAM_SERVER:-}" # Xtream Codes server
+      XC_XTREAM_USERNAME: "${XC_XTREAM_USERNAME:-}" # Xtream Codes user name
+      XC_XTREAM_PASSWORD: "${XC_XTREAM_PASSWORD:-}" # Xtream Codes password
+      XC_EPG_SOURCE: "${XC_EPG_SOURCE:-}" # Where the guide comes from
+      XC_XML_PATH: "${XC_XML_PATH:-}" # Guide link or file
+      XC_XTREAM_EPG_ENABLED: "${XC_XTREAM_EPG_ENABLED:-}" # Use the login's own guide
+      XC_AVAILABLE_TUNERS: "${XC_AVAILABLE_TUNERS:-}" # Channels at the same time
+      XC_PLAYER_PASSWORD: "${XC_PLAYER_PASSWORD:-}" # What players sign in to XCstream with
+      XC_STANDARD_M3U_ENABLED: "${XC_STANDARD_M3U_ENABLED:-}" # Offer the playlist to players
+      XC_DIRECT_ENABLED: "${XC_DIRECT_ENABLED:-}" # Offer Direct to media servers
+      XC_BUFFER_DIR: "${XC_BUFFER_DIR:-}" # Buffer folder
+      XC_LOG_FILE: "${XC_LOG_FILE:-}" # Log file
+      # For every provider:
+      XC_EPG_PARSE_DEADLINE: "${XC_EPG_PARSE_DEADLINE:-}" # Seconds allowed for reading a guide
+      XC_USE_RAMDISK: "${XC_USE_RAMDISK:-}" # Buffer in memory
+      XC_FFMPEG_PATH: "${XC_FFMPEG_PATH:-}" # Your own FFmpeg
+      XC_FFPROBE_PATH: "${XC_FFPROBE_PATH:-}" # Your own ffprobe
+      XC_LOG_MAX_BYTES: "${XC_LOG_MAX_BYTES:-}" # Largest log size
+      XC_VERBOSE_DIAGNOSTICS: "${XC_VERBOSE_DIAGNOSTICS:-}" # Detailed log
 
     # ── Storage ─────────────────────────────────────────────────────────────
     volumes:

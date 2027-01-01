@@ -2,6 +2,8 @@
 # Container start: install or update XCstream, then run it in a terminal, with the
 # web page beside it.
 set -u
+# The compose file passes on every setting, also those that are empty in .env. For XCstream an empty one counts as set.
+for name in $(compgen -e XC_); do [ -n "${!name}" ] || unset "$name"; done
 export XC_DATA=${XC_DATA:-/data}
 export XC_INSTALL=${XC_INSTALL:-$XC_DATA/program}
 export XC_RUN=${XC_RUN:-/run/xc}
