@@ -221,11 +221,10 @@ UI_PORT=7681
 #   lsof -nP -iTCP -sTCP:LISTEN                   everything, on a Mac
 # If only a later one is taken, a smaller LAST_PORT is enough: 5009 has room for three providers.
 #
-# If you change FIRST_PORT, for example to FIRST_PORT=6004 and LAST_PORT=6021, provider 1 moves by
-# itself. XCstream does not know the range, though, and still gives a provider you add ports from 5006
-# on. So choose its ports yourself: on the page, Setup, Providers, the provider, Settings, Network.
-# Take 6006 and 6007 for provider 2, 6008 and 6009 for provider 3, and so on. If you forget it, Links
-# for players on the page says so. Leave out 7681, which the page has inside the container.
+# To use other numbers change both, for example to FIRST_PORT=6004 and LAST_PORT=6021. Provider 1 moves
+# by itself, and a provider you add gets the next two: 6006 and 6007. One that was added before keeps
+# its ports: change them on the page, in Setup, Providers, the provider, Settings, Network. Leave out
+# 7681, which the page has inside the container.
 # Default: 5004 and 5021
 FIRST_PORT=5004
 LAST_PORT=5021
@@ -449,7 +448,7 @@ because XCstream writes its own into the playlists.
 **If one is taken**, there are two ways:
 
 - A later one: use a smaller `LAST_PORT`. `5009` has room for three providers.
-- The first ones: use another range, for example `FIRST_PORT=6004` and `LAST_PORT=6021`. Provider 1 moves there by itself and has `6004` and `6005`. XCstream still gives every provider you add ports from `5006` on, so choose its ports yourself, in **Setup**, **Providers**, the provider, **Settings**, **Network**: `6006` and `6007` for provider 2, `6008` and `6009` for provider 3.
+- The first ones: use another range, for example `FIRST_PORT=6004` and `LAST_PORT=6021`. Provider 1 moves there by itself and has `6004` and `6005`. A provider you add gets the next two, `6006` and `6007`. One that was added before keeps its ports, so change them in **Setup**, **Providers**, the provider, **Settings**, **Network**.
 
 If a provider has ports outside the range, **Links for players** says so. In that
 case players can't reach it. Leave `7681` out of the range.
