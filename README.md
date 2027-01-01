@@ -23,7 +23,7 @@ official XCstream, use the tag `latest` and the
 
 ## What the container does
 
-- **One XCstream for up to nine providers.** Each has its own login or playlist, guide, tuners, ports and log.
+- **One XCstream for up to 20 providers.** Each has its own login or playlist, guide, tuners and log. All are at the same two ports, and Coaxial can be the source.
 - **Its terminal in your browser.** One page shows XCstream's own terminal and switches it between Live and Setup. If the page stops, your channels keep playing.
 - **Nothing in between.** Your players connect to XCstream directly.
 - **Always the newest release of the fork.** XCstream is not in the image. At every start the container looks for a newer release, downloads it, checks it against the release's `SHA256SUMS`, and tries it once before it is put in place. If GitHub can't be reached, the installed copy starts.
@@ -79,8 +79,8 @@ services:
       - .env # Every line of .env reaches the container, also an XC_ setting you add there
     environment:
       XC_M3U_HOST: "${HOST_IP:?Set HOST_IP in .env to this machine's address}" # XCstream puts this address in its playlists, so your players can find it
-      FIRST_PORT: "${FIRST_PORT:-5004}" # The first of XCstream's ports. The first provider has this one and the next
-      LAST_PORT: "${LAST_PORT:-5021}" # The last of them
+      STREAM_PORT: "${STREAM_PORT:-5004}" # XCstream's port for channels
+      PLAYLIST_PORT: "${PLAYLIST_PORT:-5005}" # XCstream's port for the playlist, the guide and the Xtream login
       PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
       PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
@@ -92,9 +92,10 @@ services:
     # ── Network ─────────────────────────────────────────────────────────────
     ports:
       - "${UI_PORT:-7681}:7681" # The web page
-      # Room for nine providers. Which port each one has is chosen in XCstream's Setup and kept in its settings,
-      # so there is nothing to add here for another provider.
-      - "${FIRST_PORT:-5004}-${LAST_PORT:-5021}:${FIRST_PORT:-5004}-${LAST_PORT:-5021}"
+      # XCstream's two ports, for all providers together. The numbers are the same outside and inside the
+      # container, because XCstream writes them into its playlists.
+      - "${STREAM_PORT:-5004}:${STREAM_PORT:-5004}"
+      - "${PLAYLIST_PORT:-5005}:${PLAYLIST_PORT:-5005}"
 ```
 
 </details>
@@ -184,26 +185,18 @@ DATA_DIR=./data
 UI_PORT=7681
 
 
-# ----- FIRST_PORT and LAST_PORT ----------------------------------------------------------------------
-# XCstream's ports, from the first to the last. Your players connect to them. Every provider has two:
-# one for its channels, and the next one for its playlist and guide. 18 ports are enough for the most
-# XCstream can have, nine providers.
-#   Provider 1 has 5004 and 5005, provider 2 has 5006 and 5007, and so on up to 5020 and 5021.
+# ----- STREAM_PORT and PLAYLIST_PORT -----------------------------------------------------------------
+# XCstream's two ports, for all providers together: the first for channels, the second for the playlist,
+# the guide and the Xtream login. Another provider needs no other port.
 #
-# Docker opens all of them, so each has to be free. If one is taken, docker compose up -d says
-# "port is already allocated". To see what is taken:
+# If Docker says "port is already allocated", choose other numbers here. Leave out 7681, which the page
+# has inside the container. To see what is taken:
 #   docker ps --format "{{.Names}}: {{.Ports}}"   what your other containers use
 #   ss -ltn                                       everything, on Linux (look at Local Address:Port)
 #   lsof -nP -iTCP -sTCP:LISTEN                   everything, on a Mac
-# If only a later one is taken, a smaller LAST_PORT is enough: 5009 has room for three providers.
-#
-# To use other numbers change both, for example to FIRST_PORT=6004 and LAST_PORT=6021. Provider 1 moves
-# by itself, and a provider you add gets the next two: 6006 and 6007. One that was added before keeps
-# its ports: change them on the page, in Setup, Providers, the provider, Settings, Network. Leave out
-# 7681, which the page has inside the container.
-# Default: 5004 and 5021
-FIRST_PORT=5004
-LAST_PORT=5021
+# Default: 5004 and 5005
+STREAM_PORT=5004
+PLAYLIST_PORT=5005
 
 
 # #####################################################################################################
@@ -289,21 +282,13 @@ and then **Enter** saves, and **Q** leaves without saving.
 | Port | What it is |
 |---|---|
 | `7681` | The page. `UI_PORT` in `.env` changes it. |
-| `5004`, `5005` | Provider 1: its channels, and its playlist and guide. |
-| `5006`, `5007` | Provider 2. |
-| up to `5020`, `5021` | Provider 9. |
+| `5004` | Channels of all providers. `STREAM_PORT` in `.env` changes it. |
+| `5005` | Playlist, guide and Xtream login of all providers. `PLAYLIST_PORT` in `.env` changes it. |
 
-Docker opens the whole range from `FIRST_PORT` to `LAST_PORT`, so every number in
-it has to be free. The numbers are the same inside and outside the container,
-because XCstream writes its own into the playlists.
+The user name says which provider a player gets. **Links for players** on the page shows each one's address
+and user name. Any password works.
 
-**If one is taken**, there are two ways:
-
-- A later one: use a smaller `LAST_PORT`. `5009` has room for three providers.
-- The first ones: use another range, for example `FIRST_PORT=6004` and `LAST_PORT=6021`. Provider 1 moves there by itself and has `6004` and `6005`. A provider you add gets the next two, `6006` and `6007`. One that was added before keeps its ports, so change them in **Setup**, **Providers**, the provider, **Settings**, **Network**.
-
-If a provider has ports outside the range, **Links for players** says so. In that
-case players can't reach it. Leave `7681` out of the range.
+The numbers are the same inside and outside the container, because XCstream writes them into its playlists.
 
 The ports of provider 1 always come from `.env`. Its Setup may show other numbers
 under Network, and they have no effect.
@@ -352,7 +337,7 @@ The normal image runs one XCstream for each provider, set up with `PROVIDER_1`,
 takes none of that over.
 
 - **Use a new folder** with the two files above, so that it has its own data folder. If you point it at the old one, your old settings are not used or changed, but the program in it is replaced.
-- **Use other ports** if the normal one keeps running. They must differ from every port in its `.env`. For example `UI_PORT=7682`, `FIRST_PORT=6004` and `LAST_PORT=6021`, and read [Ports](#ports) about the providers you add.
+- **Use other ports** if the normal one keeps running. They must differ from every port in its `.env`. For example `UI_PORT=7682`, `STREAM_PORT=6004` and `PLAYLIST_PORT=6005`, and read [Ports](#ports) about the providers you add.
 - **Do not run both on one login at the same time.** Each of them would use connections of that login, and together they can go over what your provider allows. Stop the normal one first with `docker compose stop` in its folder.
 - **An old `docker-compose.yml` does not work with this image**, not even one that already has the tag `mackid1993`. It opens other ports.
 

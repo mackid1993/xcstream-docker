@@ -40,7 +40,6 @@
   dialog p { color: var(--muted); margin: 6px 0 0; }
   dialog h2 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
   section { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
-  section .outside { color: var(--warn); }
   dl { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; margin: 8px 0 0; }
   dt { color: var(--muted); }
   dd { margin: 0; }
@@ -127,14 +126,12 @@
       const el = document.createElement("section");
       el.innerHTML = "<h2></h2><p></p><dl></dl>";
       el.children[0].textContent = p.name;
-      const note = !p.port || state.mode === "initial" ? "Not set up yet." : p.outside
-        ? "Players can't reach it: its ports are not between FIRST_PORT and LAST_PORT in .env. Choose two that are: Setup, Providers, this provider, Settings, Network." : "";
+      const note = state.mode === "initial" ? "Not set up yet." : "";
       el.children[1].textContent = note;
-      el.children[1].className = p.outside ? "outside" : "";
       el.children[1].hidden = !note;
       if (note) return el;
-      const at = `http://${state.host || location.hostname}:${p.port}`;
-      for (const [what, url] of [["Playlist", at + "/playlist.m3u"], ["Guide", at + "/epg.xml"], ["Xtream server", at]]) {
+      const at = `http://${state.host || location.hostname}:${state.port}`, own = p.user ? `${at}/p/${p.user}` : at;
+      for (const [what, url] of [["Playlist", own + "/playlist.m3u"], ["Guide", own + "/epg.xml"], ["Xtream server", at], ["User name", p.user || "tv"], ["Password", "any"]]) {
         const dt = document.createElement("dt"), dd = document.createElement("dd"), code = document.createElement("code"), b = document.createElement("button");
         dt.textContent = what; code.textContent = url; dd.append(code);
         b.type = "button"; b.textContent = "Copy"; b.setAttribute("aria-label", `Copy: ${what}, ${p.name}`);

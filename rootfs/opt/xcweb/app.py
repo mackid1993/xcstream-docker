@@ -13,7 +13,7 @@ from simple_websocket import ConnectionClosed
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.environ["XC_CONFIG"]
 RUN = os.environ["XC_RUN"]
-FIRST, LAST = int(os.environ["FIRST_PORT"]), int(os.environ["LAST_PORT"])
+PORT = int(os.environ["PLAYLIST_PORT"])
 try:
     IMAGE = open(os.path.join(HERE, "VERSION")).read().strip() or "local"
 except OSError:
@@ -65,14 +65,12 @@ def settings(path):
 
 
 def providers():
-    """Name and playlist port of each. `outside`: a port of it is not one that Docker opens."""
+    """Name of each, and the user name that stands for it. All are at one port; the first has every other user name."""
     main = settings(CONFIG)
-    found = [{"name": main.get("provider_name") or "Provider 1", "port": FIRST + 1, "outside": False}]
+    found = [{"name": main.get("provider_name") or "Provider 1", "user": ""}]
     for p in main.get("providers") or []:
         try:
-            d = settings(os.path.join(os.path.dirname(CONFIG), "providers", p["folder"], "XCstream.json"))
-            ports = d.get("proxy_port"), d.get("dashboard_port")
-            found.append({"name": p["name"], "port": ports[1], "outside": any(x and not FIRST <= x <= LAST for x in ports)})
+            found.append({"name": p["name"], "user": p["folder"] + ("-tv" if p["folder"] == "xcstream" else "")})   # as in xcstream/frontdoor.py
         except (TypeError, KeyError):   # edited by hand; XCstream says what is wrong with it
             pass
     return found
@@ -96,8 +94,8 @@ def state():
     except OSError:
         mode = "live"
     if mode != "setup":
-        mode = "initial" if not os.path.exists(CONFIG) else "live" if listening(FIRST + 1) else "starting"
-    return jsonify(image=IMAGE, host=os.environ.get("XC_M3U_HOST", ""), mode=mode, providers=providers())
+        mode = "initial" if not os.path.exists(CONFIG) else "live" if listening(PORT) else "starting"
+    return jsonify(image=IMAGE, host=os.environ.get("XC_M3U_HOST", ""), mode=mode, port=PORT, providers=providers())
 
 
 def terminal():

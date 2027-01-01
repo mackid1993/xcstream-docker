@@ -17,12 +17,15 @@ PGID=${PGID:-0}
 export XC_LOG_FILE=${XC_LOG_FILE:-$XC_DATA/XCstream.log}
 
 # The first provider has the first two ports of the range that Docker opens.
-export FIRST_PORT=${FIRST_PORT:-5004} LAST_PORT=${LAST_PORT:-5021}
-if ! [[ $FIRST_PORT =~ ^[1-9][0-9]{0,4}$ && $LAST_PORT =~ ^[1-9][0-9]{0,4}$ ]] || (( FIRST_PORT >= LAST_PORT || LAST_PORT > 65535 )); then
-  echo "[xcstream] FIRST_PORT=$FIRST_PORT and LAST_PORT=$LAST_PORT are not a range of ports. Correct them in .env."
-  exit 1
-fi
-export XC_PROXY_PORT=$FIRST_PORT XC_DASHBOARD_PORT=$((FIRST_PORT + 1))
+export STREAM_PORT=${STREAM_PORT:-5004} PLAYLIST_PORT=${PLAYLIST_PORT:-5005}
+for port in "$STREAM_PORT" "$PLAYLIST_PORT"; do
+  if ! [[ $port =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 || port == 7681 || STREAM_PORT == PLAYLIST_PORT )); then
+    echo "[xcstream] STREAM_PORT=$STREAM_PORT and PLAYLIST_PORT=$PLAYLIST_PORT can't be used. Set two different ports in .env, and not 7681."
+    sleep 30
+    exit 1
+  fi
+done
+export XC_PROXY_PORT=$STREAM_PORT XC_DASHBOARD_PORT=$PLAYLIST_PORT
 [ -n "${XC_M3U_HOST:-}" ] || echo "[xcstream] XC_M3U_HOST is not set, so XCstream puts the container's own address in its playlist"
 
 AS=()   # in front of whatever runs as XCstream's user

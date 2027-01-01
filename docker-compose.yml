@@ -20,8 +20,8 @@ services:
       - .env # Every line of .env reaches the container, also an XC_ setting you add there
     environment:
       XC_M3U_HOST: "${HOST_IP:?Set HOST_IP in .env to this machine's address}" # XCstream puts this address in its playlists, so your players can find it
-      FIRST_PORT: "${FIRST_PORT:-5004}" # The first of XCstream's ports. The first provider has this one and the next
-      LAST_PORT: "${LAST_PORT:-5021}" # The last of them
+      STREAM_PORT: "${STREAM_PORT:-5004}" # XCstream's port for channels
+      PLAYLIST_PORT: "${PLAYLIST_PORT:-5005}" # XCstream's port for the playlist, the guide and the Xtream login
       PUID: "${PUID:-1000}" # The user XCstream runs as and that owns its files. Left alone it is 1000. The usual values are listed in .env
       PGID: "${PGID:-1000}" # The group that goes with PUID. Left alone it is 1000
       TZ: "${TZ:-UTC}" # Your time zone, for example America/New_York. The times in XCstream's log follow it. Left alone it is UTC
@@ -33,6 +33,7 @@ services:
     # ── Network ─────────────────────────────────────────────────────────────
     ports:
       - "${UI_PORT:-7681}:7681" # The web page
-      # Room for nine providers. Which port each one has is chosen in XCstream's Setup and kept in its settings,
-      # so there is nothing to add here for another provider.
-      - "${FIRST_PORT:-5004}-${LAST_PORT:-5021}:${FIRST_PORT:-5004}-${LAST_PORT:-5021}"
+      # XCstream's two ports, for all providers together. The numbers are the same outside and inside the
+      # container, because XCstream writes them into its playlists.
+      - "${STREAM_PORT:-5004}:${STREAM_PORT:-5004}"
+      - "${PLAYLIST_PORT:-5005}:${PLAYLIST_PORT:-5005}"

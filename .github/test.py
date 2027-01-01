@@ -7,25 +7,25 @@ import json, subprocess, sys, threading, time, urllib.request
 
 import pyte, websocket
 
-PAGE, FIRST, LAST, HOST = 7681, 5004, 5021, "127.0.0.1"
+PAGE, FIRST, HOST = 7681, 5004, "127.0.0.1"
 
 # Runs in the container, as the user XCstream has.
 PREPARE = """
 import json, os
 data = os.environ.get("XC_DATA", "/data")
-def provider(name, port, **more):
+def provider(name, **more):
     ids = [f"{name.lower()}{i}" for i in (1, 2)]
     with open(f"{data}/{name}.m3u", "w") as f:
         f.write("#EXTM3U\\\\n" + "".join(f'#EXTINF:-1 tvg-id="{i}",{name} {i}\\\\nhttp://127.0.0.1:9/{i}.ts\\\\n' for i in ids))
     with open(f"{data}/{name}.xml", "w") as f:
         f.write("<tv>" + "".join(f'<channel id="{i}"><display-name>{i}</display-name></channel>'
             f'<programme start="20200101000000 +0000" stop="20400101000000 +0000" channel="{i}"><title>Show of {i}</title></programme>' for i in ids) + "</tv>")
-    return dict(more, live_source="m3u", m3u_path=f"{data}/{name}.m3u", epg_source="xmltv", xmltv_path=f"{data}/{name}.xml", proxy_port=port, dashboard_port=port + 1)
+    return dict(more, live_source="m3u", m3u_path=f"{data}/{name}.m3u", epg_source="xmltv", xmltv_path=f"{data}/{name}.xml")
 os.makedirs(f"{data}/providers/second")
 with open(f"{data}/providers/second/XCstream.json", "w") as f:
-    json.dump(provider("Second", FIRST + 2, log_file=f"{data}/providers/second/XCstream.log", buffer_dir=f"{data}/providers/second/buffer"), f)
+    json.dump(provider("Second", log_file=f"{data}/providers/second/XCstream.log", buffer_dir=f"{data}/providers/second/buffer"), f)
 with open(f"{data}/XCstream.json", "w") as f:
-    json.dump(provider("First", FIRST, provider_name="First", providers=[{"name": "Second", "folder": "second"}]), f)
+    json.dump(provider("First", provider_name="First", providers=[{"name": "Second", "folder": "second"}]), f)
 """.replace("\\\\", "\\").replace("FIRST", str(FIRST))
 
 ZOMBIES = """
@@ -87,7 +87,7 @@ def stop():
 
 
 def main(image):
-    docker("run", "-d", "--init", "--name", "test", "-p", f"{PAGE}:7681", "-p", f"{FIRST}-{LAST}:{FIRST}-{LAST}",
+    docker("run", "-d", "--init", "--name", "test", "-p", f"{PAGE}:7681", "-p", f"{FIRST}:{FIRST}", "-p", f"{FIRST + 1}:{FIRST + 1}",
            "-e", "PUID=1000", "-e", "PGID=1000", "-e", f"XC_M3U_HOST={HOST}", "-e", "GITHUB_TOKEN", "-v", "test-data:/data", image)
     wait("the page", lambda: 'id="term"' in get(PAGE, "/") and get(PAGE, "/xterm.js"))
     wait("the first setup", lambda: "XCstream Initial Setup" in screen() and json.loads(get(PAGE, "/api/state"))["mode"] == "initial")
@@ -95,12 +95,12 @@ def main(image):
     stop()
 
     docker("start", "test")
-    for name, port in (("First", FIRST + 1), ("Second", FIRST + 3)):
-        wait(f"the playlist of {name}", lambda: f"http://{HOST}:{port - 1}/" in (m3u := get(port, "/playlist.m3u")) and f",{name} " in m3u)
-        wait(f"the guide of {name}", lambda: f"Show of {name.lower()}1" in get(port, "/epg.xml"))
+    for name, own in (("First", ""), ("Second", "/p/second")):
+        wait(f"the playlist of {name}", lambda: f"http://{HOST}:{FIRST}/" in (m3u := get(FIRST + 1, own + "/playlist.m3u")) and f",{name} " in m3u)
+        wait(f"the guide of {name}", lambda: f"Show of {name.lower()}1" in get(FIRST + 1, own + "/epg.xml"))
     wait("both names in the terminal", lambda: all(f" {n} " in screen().splitlines()[0] for n in ("1 First", "2 Second")))
     links = json.loads(get(PAGE, "/api/state"))["providers"]
-    assert [(p["name"], p["port"], p["outside"]) for p in links] == [("First", FIRST + 1, False), ("Second", FIRST + 3, False)], links
+    assert [(p["name"], p["user"]) for p in links] == [("First", ""), ("Second", "second")], links
     logs = docker("logs", "test")
     assert "[main] " in logs and "[second] " in logs, "a log is missing in docker logs"
     assert "the web page stopped" not in logs
